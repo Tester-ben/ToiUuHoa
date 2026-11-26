@@ -1,0 +1,98 @@
+Instance trade-off: ['test_V100_n100_d25', 'test_V100_n100_d49', 'test_V100_n100_d51']
+  [tradeoff-GA] 10/219  (3s)
+  [tradeoff-GA] 20/219  (4s)
+  [tradeoff-GA] 30/219  (5s)
+  [tradeoff-GA] 40/219  (6s)
+  [tradeoff-GA] 50/219  (7s)
+  [tradeoff-GA] 60/219  (9s)
+  [tradeoff-GA] 70/219  (9s)
+  [tradeoff-GA] 80/219  (11s)
+  [tradeoff-GA] 90/219  (12s)
+  [tradeoff-GA] 100/219  (13s)
+  [tradeoff-GA] 110/219  (14s)
+  [tradeoff-GA] 120/219  (15s)
+  [tradeoff-GA] 130/219  (17s)
+  [tradeoff-GA] 140/219  (18s)
+  [tradeoff-GA] 150/219  (18s)
+  [tradeoff-GA] 160/219  (19s)
+  [tradeoff-GA] 170/219  (20s)
+  [tradeoff-GA] 180/219  (21s)
+  [tradeoff-GA] 190/219  (22s)
+  [tradeoff-GA] 200/219  (23s)
+  [tradeoff-GA] 210/219  (24s)
+  [tradeoff-GA] 219/219  (25s)
+  [tradeoff-CPSAT] 1/21  (39s)
+  [tradeoff-CPSAT] 2/21  (78s)
+  [tradeoff-CPSAT] 3/21  (116s)
+  [tradeoff-CPSAT] 4/21  (153s)
+  [tradeoff-CPSAT] 5/21  (188s)
+  [tradeoff-CPSAT] 6/21  (218s)
+  [tradeoff-CPSAT] 7/21  (219s)
+  [tradeoff-CPSAT] 8/21  (249s)
+  [tradeoff-CPSAT] 9/21  (279s)
+  [tradeoff-CPSAT] 10/21  (309s)
+  [tradeoff-CPSAT] 11/21  (309s)
+  [tradeoff-CPSAT] 12/21  (309s)
+  [tradeoff-CPSAT] 13/21  (309s)
+  [tradeoff-CPSAT] 14/21  (309s)
+  [tradeoff-CPSAT] 15/21  (340s)
+  [tradeoff-CPSAT] 16/21  (370s)
+  [tradeoff-CPSAT] 17/21  (370s)
+  [tradeoff-CPSAT] 18/21  (370s)
+  [tradeoff-CPSAT] 19/21  (370s)
+  [tradeoff-CPSAT] 20/21  (370s)
+  [tradeoff-CPSAT] 21/21  (370s)
+                                    avg_wait_h  max_wait_h
+instance           method eps_frac                        
+test_V100_n100_d25 CPSAT  0.25           0.313       7.247
+                          0.35           0.313       7.247
+                          0.45           0.313       7.247
+                          0.60           0.313       7.184
+                          0.80           0.313       8.705
+                          1.00           0.313       7.271
+                          NaN            1.198       5.817
+                   FIFO   NaN            1.552      11.068
+                   GA     0.25           0.350       7.594
+                          0.35           0.355       8.187
+                          0.45           0.340       8.184
+                          0.60           0.350       8.341
+                          0.80           0.333       7.534
+                          1.00           0.327       7.812
+                          NaN            0.325       7.964
+                   SAF    NaN            0.963      34.809
+                   SJF    NaN            1.573      31.536
+test_V100_n100_d49 CPSAT  0.25             NaN         NaN
+                          0.35             NaN         NaN
+                          0.45             NaN         NaN
+                          0.60           0.506      10.412
+                          0.80           0.160      12.912
+                          1.00           0.160      12.912
+                          NaN            1.559       9.807
+                   FIFO   NaN            0.167      15.119
+                   GA     0.25           0.174      11.284
+                          0.35           0.174      11.290
+                          0.45           0.174      11.290
+                          0.60           0.174      11.287
+                          0.80           0.160      12.912
+                          1.00           0.160      12.912
+                          NaN            0.160      12.912
+                   SAF    NaN            0.198      17.438
+                   SJF    NaN            0.165      11.804
+test_V100_n100_d51 CPSAT  0.25             NaN         NaN
+                          0.35             NaN         NaN
+                          0.45             NaN         NaN
+                          0.60             NaN         NaN
+                          0.80           0.438       6.690
+                          1.00           0.300       8.530
+                          NaN            0.887       6.236
+                   FIFO   NaN            1.924       6.236
+                   GA     0.25           0.376       7.390
+                          0.35           0.427       7.297
+                          0.45           0.514       7.031
+                          0.60           0.519       6.497
+                          0.80           0.478       6.521
+                          1.00           0.318       8.293
+                          NaN            0.308       9.671
+                   SAF    NaN            0.459       8.616
+                   SJF    NaN            0.835       7.755
+Xong.
