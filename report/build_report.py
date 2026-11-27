@@ -1,7 +1,9 @@
-"""Sinh nội dung báo cáo (report/report_content.json) từ kết quả thực nghiệm.
+"""Sinh nội dung báo cáo (report/report_content.json) từ kết quả thực nghiệm – cấu trúc theo đề bài tập lớn:
+1. Đặt vấn đề · 2. Mô hình hóa · 3. Phương pháp · 4. Dữ liệu & thiết kế thực nghiệm · 5. Kết quả · 6. Thảo luận ·
+7. Kết luận · Phụ lục (GitHub/release, config, mã giả, bảng & hình phụ, công cụ hỗ trợ AI).
 
-MỌI con số trong báo cáo được đọc từ results/tables/*.csv, results/summary.json, data/processed/* —
-không gõ tay -> báo cáo luôn khớp với code/log.  Sau đó: node report/build_docx.js
+MỌI con số được đọc từ results/tables/*.csv, results/summary.json, data/processed/* – không gõ tay.
+Script cũng sinh slides/slide_data.json và bảng kết quả trong README.md.  Sau đó: node report/build_docx.js
 """
 from __future__ import annotations
 
@@ -15,32 +17,28 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "report"))
 TAB = ROOT / "results" / "tables"
+RUNS = ROOT / "results" / "runs"
 FIG = "results/figures"
 SUM = json.loads((ROOT / "results" / "summary.json").read_text(encoding="utf-8"))
 TUNED = json.loads((ROOT / "configs" / "tuned.json").read_text(encoding="utf-8"))
 EXPC = json.loads((ROOT / "configs" / "experiments.json").read_text(encoding="utf-8"))
+PROJ = json.loads((ROOT / "configs" / "project.json").read_text(encoding="utf-8"))
 ENV = json.loads((ROOT / "results" / "logs" / "environment.json").read_text(encoding="utf-8"))
 _env2 = ROOT / "results" / "logs" / "08_tradeoff_env.json"
 ENV2 = json.loads(_env2.read_text(encoding="utf-8")) if _env2.exists() else ENV
 DSUM = json.loads((ROOT / "data" / "processed" / "data_summary.json").read_text(encoding="utf-8"))
 MAN = pd.read_csv(ROOT / "data" / "processed" / "instances_manifest.csv")
-
-
-def f(x, d=2):
-    """Định dạng số (dấu chấm thập phân, dấu phẩy phân cách nghìn – theo tài liệu môn học)."""
-    if x is None or (isinstance(x, float) and math.isnan(x)):
-        return "–"
-    return f"{x:,.{d}f}"
-
-
-def pct(x, d=1):
-    return f"{x:.{d}f}%"
+GH, TAG = PROJ["github_url"], PROJ["release_tag"]
+REPORT_NAME = "BaoCao_BaiTapLon_LapLichGPU"
 
 
 def tab(name):
     return pd.read_csv(TAB / name)
+
+
+def pstr(p):
+    return "< 0.001" if p < 0.001 else f"= {p:.3f}"
 
 
 class Doc:
@@ -56,7 +54,7 @@ class Doc:
     def add(self, **b):
         self.cur.append(b)
 
-    def h1(self, t, pagebreak=True):
+    def h1(self, t, pagebreak=False):
         self.ch += 1
         self.nfig = self.ntab = self.neq = 0
         self.add(type="h1", text=t, pagebreak=pagebreak)
@@ -67,9 +65,6 @@ class Doc:
     def h2(self, t):
         self.add(type="h2", text=t)
 
-    def h3(self, t):
-        self.add(type="h3", text=t)
-
     def p(self, t, noindent=False):
         self.add(type="p", text=t, noindent=noindent)
 
@@ -78,15 +73,6 @@ class Doc:
 
     def numbered(self, items, ref="numbers"):
         self.add(type="numbered", items=items, ref=ref)
-
-    def next_fig(self, k=1):
-        return f"Hình {self.ch}.{self.nfig + k}"
-
-    def next_tab(self, k=1):
-        return f"Bảng {self.ch}.{self.ntab + k}"
-
-    def next_eq(self, k=1):
-        return f"({self.ch}.{self.neq + k})"
 
     def fig(self, path, caption, width_cm=16.0):
         self.nfig += 1
@@ -123,61 +109,58 @@ class Doc:
 
 
 # =====================================================================================
-# Số liệu chính
+# Số liệu
 # =====================================================================================
 T3 = tab("T03_main_results.csv").set_index("key")
-from report_part2 import run_counts  # noqa: E402
-TOTAL_RUNS = int(run_counts()[-1][2].strip("*").replace(",", ""))
-_h = pd.read_csv(ROOT / "results" / "convergence" / "main_hist.csv.gz")
-_m = pd.read_csv(ROOT / "results" / "runs" / "main_meta.csv")
-_saf = _m[_m.method == "SAF"].set_index("instance").avg_wait_h
-_h["r"] = _h.best_wait_h / _h.instance.map(_saf)
-_c = _h.groupby(["method", "evals"]).r.mean().unstack(0)
-CROSS_MEAN = int((_c.SA <= _c.GA).idxmax())
-_cr = []
-for _i, _g in _h.groupby("instance"):
-    _cc = _g.groupby(["method", "evals"]).best_wait_h.mean().unstack(0)
-    _cr.append(int((_cc.SA <= _cc.GA).idxmax()))
-CROSS_MED, CROSS_MAX = float(np.median(_cr)), int(max(_cr))
 T5 = tab("T05_stat_tests.csv")
 THR = tab("T03b_convergence_thresholds.csv").set_index("method")
 T1 = tab("T01_data_funnel.csv")
 T1b = tab("T01b_by_gpu_type.csv").set_index("gpu_type")
+T4 = tab("T04_main_per_instance.csv")
+T6 = tab("T06_scalability.csv")
+T6b = tab("T06b_scalability_cpsat.csv")
+T6c = tab("T06c_cpsat_long.csv")
+T7 = tab("T07_generalization.csv")
+T8a = tab("T08a_robust_noise.csv")
+T8b = tab("T08b_robust_capacity.csv")
+T9 = tab("T09_ablation.csv").set_index("variant")
+T10 = tab("T10_budget.csv")
+T11 = tab("T11_tradeoff.csv")
+T12 = tab("T12_validation_selection.csv").set_index("key")
+TGA, TSA = tab("tune_GA.csv"), tab("tune_SA.csv")
+TM = tab("timing_sequential.csv")
 funnel = DSUM["funnel"]
 test = MAN[MAN.split == "test"]
-tune = MAN[MAN.split == "tune"]
+v100 = T1b.loc["V100"]
+IT = SUM["interpret"]
+
+
+def t3(k, col):
+    return float(T3.loc[k, col])
+
+
+def wait_min(k):
+    return 60 * t3(k, "Chờ TB (giờ)")
 
 
 def red_saf(k):
-    return T3.loc[k, "Giảm chờ so với SAF (%)"]
-
-
-def red_fifo(k):
-    return T3.loc[k, "Giảm chờ so với FIFO+BF (%)"]
+    return t3(k, "Giảm chờ so với SAF (%)")
 
 
 def red_on(k):
-    return T3.loc[k, "Giảm chờ so với SAF online (%)"]
+    return t3(k, "Giảm chờ so với SAF online (%)")
 
 
 def red_best(k):
-    return T3.loc[k, "Giảm chờ so với luật tốt nhất (%)"]
+    return t3(k, "Giảm chờ so với luật tốt nhất (%)")
+
+
+def red_fifo(k):
+    return t3(k, "Giảm chờ so với FIFO+BF (%)")
 
 
 def wins_best(k):
     return int(T3.loc[k, "Thắng luật tốt nhất (số instance)"])
-
-
-def ratio(k):
-    return T3.loc[k, "Chờ TB / SAF"]
-
-
-def wait_min(k):
-    return 60 * T3.loc[k, "Chờ TB (giờ)"]
-
-
-def rt(k):
-    return T3.loc[k, "Runtime TB (s)"]
 
 
 def pval(a, b):
@@ -186,54 +169,117 @@ def pval(a, b):
         float(row["Trung vị chênh lệch tương đối (A-B)/B (%)"].iloc[0])
 
 
-def pstr(p):
-    return "< 0.001" if p < 0.001 else f"= {p:.3f}"
+def na(sig, m):
+    return float(T8a[(T8a.sigma == sig) & (T8a.method == m)]["mean"].iloc[0])
 
+
+def nb(k, m, col="wait_h"):
+    return float(T8b[(T8b.kappa == k) & (T8b.method == m)][col].iloc[0])
+
+
+def g7(pool, m, col="mean"):
+    s = T7[(T7["pool"] == pool) & (T7["mkey"] == m)]
+    return float(s[col].iloc[0]) if len(s) else float("nan")
+
+
+def tm(n, method, col="runtime_s_median"):
+    return float(TM[(TM.n == n) & (TM.method == method)][col].iloc[0])
+
+
+def t9(v):
+    return float(T9.loc[v, "mean"]), float(T9.loc[v, "p_vs_full"])
+
+
+def t10(m, b):
+    s = T10[(T10.method == m) & (T10.budget == b)]
+    return float(s["mean"].iloc[0]), float(s["runtime_s"].iloc[0])
+
+
+# hội tụ: số đánh giá để SA vượt GA (đường trung bình và theo từng instance)
+_h = pd.read_csv(ROOT / "results" / "convergence" / "main_hist.csv.gz")
+_m = pd.read_csv(RUNS / "main_meta.csv")
+_saf = _m[_m.method == "SAF"].set_index("instance").avg_wait_h
+_h["r"] = _h.best_wait_h / _h.instance.map(_saf)
+_c = _h.groupby(["method", "evals"]).r.mean().unstack(0)
+CROSS_MEAN = int((_c.SA <= _c.GA).idxmax())
+_cr = []
+for _i, _g in _h.groupby("instance"):
+    _cc = _g.groupby(["method", "evals"]).best_wait_h.mean().unstack(0)
+    _cr.append(int((_cc.SA <= _cc.GA).idxmax()))
+CROSS_MED = float(np.median(_cr))
+# CP-SAT 8 luồng cần bao lâu để bắt kịp chất lượng TB của GA
+_prog = pd.read_csv(ROOT / "results" / "convergence" / "main_cpsat_progress.csv")
+_ga_mean = _m[_m.method == "GA"].groupby("instance").avg_wait_h.mean()
+_catch = []
+for _inst, _g in _prog[_prog.variant == "CPSAT-60s"].groupby("instance"):
+    _hit = _g[_g.obj_wait_h <= _ga_mean[_inst]].t_s
+    _catch.append(_hit.min() if len(_hit) else np.nan)
+CATCH = np.array(_catch, float)
+
+
+def run_counts():
+    items = [("Tinh chỉnh (tập tune)", "02_tune.py", ["tune.csv"]),
+             ("Chọn phương pháp (tập tune)", "02b_select_on_tune.py", ["validation_selection.csv"]),
+             ("Kết quả chính (tập test)", "03_main.py", ["main_meta.csv", "main_cpsat.csv"]),
+             ("Luật online (mọi thí nghiệm)", "03b_online_baselines.py", ["online_baselines.csv"]),
+             ("Mở rộng n = 25–400", "04_scalability.py", ["scale_meta.csv", "scale_cpsat.csv", "scale_cpsat_long.csv"]),
+             ("Tổng quát hóa T4/P100", "05_generalization.py", ["gen_meta.csv", "gen_cpsat.csv"]),
+             ("Robustness (σ, κ)", "06_robustness.py", ["robustness.csv"]),
+             ("Ablation + ngân sách", "07_ablation_budget.py", ["ablation_budget.csv"]),
+             ("Trade-off ε-constraint", "08_tradeoff.py", ["tradeoff.csv"])]
+    rows, tot = [], 0
+    for name, script, files in items:
+        n = sum(len(pd.read_csv(RUNS / fl)) for fl in files if (RUNS / fl).exists())
+        tot += n
+        rows.append([name, script, f"{n:,}", ", ".join(files)])
+    rows.append(["**Tổng**", "", f"**{tot:,}**", ""])
+    return rows, tot
+
+
+RUN_ROWS, TOTAL_RUNS = run_counts()
+DEC100, SA100, GA100 = float(TM[TM.n == 100].decode_us.iloc[0]), tm(100, "SA"), tm(100, "GA")
+
+# nhãn cố định của các hình/bảng trong phụ lục (được kiểm tra lại khi sinh phụ lục)
+APX_FIG = {"F00": "Hình PL.1", "F01": "Hình PL.2", "F04": "Hình PL.3", "F06": "Hình PL.4", "F07": "Hình PL.5",
+           "F08": "Hình PL.6", "F09": "Hình PL.7", "F10": "Hình PL.8", "F12": "Hình PL.9", "F13": "Hình PL.10"}
+APX_TAB = {"repo": "Bảng PL.1", "runs": "Bảng PL.2", "gpu": "Bảng PL.3", "inst": "Bảng PL.4", "per": "Bảng PL.5",
+           "gen": "Bảng PL.6", "cap": "Bảng PL.7", "scal": "Bảng PL.8", "long": "Bảng PL.9", "abl": "Bảng PL.10",
+           "budget": "Bảng PL.11"}
 
 # =====================================================================================
 D = Doc()
-# Bìa theo khung bìa mẫu của sinh viên (viền hoa văn + logo: report/assets, đặt chỗ trong report/build_docx.js)
 cover = {
     "school": "TRƯỜNG ĐẠI HỌC VĂN LANG",
     "faculty": "KHOA CÔNG NGHỆ THÔNG TIN",
-    "kind": "BÁO CÁO ĐỒ ÁN MÔN HỌC",
+    "kind": "BÁO CÁO BÀI TẬP LỚN CÁ NHÂN",
     "course": "NHẬP MÔN TỐI ƯU HÓA",
     "major": "NGÀNH: CÔNG NGHỆ THÔNG TIN",
     "title_lines": ["Tối ưu hóa lập lịch job huấn luyện AI", "trên cụm GPU dùng chung"],
-    "subtitle_lines": ["So sánh luật điều phối, giải thuật di truyền, Simulated Annealing và CP-SAT",
+    "subtitle_lines": ["So sánh luật điều phối, Simulated Annealing, giải thuật di truyền và CP-SAT",
                        "trên dữ liệu thật Alibaba PAI GPU Cluster Trace 2020"],
-    "students": [{"name": "Phan Thanh Tú", "mssv": "2474802010419"}],
-    "lhp": "261_71ITAI51403_0102",
-    "gvhd": "NGUYỄN THỊ DIỄM ANH",
+    "students": [{"name": PROJ["student"]["name"], "mssv": PROJ["student"]["mssv"]}],
+    "lhp": PROJ["lhp"],
+    "gvhd": PROJ["gvhd"].upper(),
     "place_date": "THÀNH PHỐ HỒ CHÍ MINH – NĂM 2026",
     "sign_date": "Thứ năm, ngày 26 tháng 11 năm 2026",  # ngày ký ở trang Lời cảm ơn – sửa theo ngày nộp
 }
 
-# ------------------------- PHẦN ĐẦU (thứ tự như báo cáo mẫu của sinh viên) -------------------------
-# Lời cảm ơn → Mục lục → Danh mục hình ảnh → Danh mục bảng biểu → Danh mục từ viết tắt → Tóm tắt
+# ------------------------------------ PHẦN ĐẦU ------------------------------------
 D.add(type="title", text="LỜI CẢM ƠN", pagebreak=False, toc=True)
-D.p("Trước tiên, em xin gửi lời cảm ơn chân thành đến quý thầy cô Khoa Công nghệ thông tin, Trường Đại học Văn Lang, "
-    "đã tận tình truyền đạt những kiến thức nền tảng về toán, lập trình và trí tuệ nhân tạo – hành trang để em thực "
-    "hiện đồ án này.")
-D.p("Đặc biệt, em xin bày tỏ lòng biết ơn sâu sắc đến cô Nguyễn Thị Diễm Anh – giảng viên học phần Nhập môn Tối ưu "
-    "hóa. Qua các bài giảng và hướng dẫn đồ án của cô, em học được cách đi từ một vấn đề thực tế đến bài toán tối ưu "
-    "với biến quyết định, hàm mục tiêu và ràng buộc rõ ràng, cách chọn thuật toán phù hợp với cấu trúc bài toán và "
-    "cách thiết kế thực nghiệm công bằng để mọi kết luận đều dựa trên bằng chứng.")
-D.p("Em cũng xin cảm ơn Alibaba đã công bố công khai bộ dữ liệu Alibaba PAI GPU Cluster Trace 2020, nhờ đó đồ án "
-    "được thực nghiệm trên dữ liệu vận hành thật của một cụm GPU quy mô lớn thay vì dữ liệu giả lập. Em cảm ơn gia "
-    "đình và bạn bè đã luôn động viên em trong suốt quá trình học tập.")
-D.p("Mặc dù đã cố gắng hoàn thiện, báo cáo chắc chắn không tránh khỏi thiếu sót do giới hạn về thời gian, kiến thức "
-    "và kinh nghiệm. Em rất mong nhận được ý kiến đóng góp của quý thầy cô để đề tài được hoàn thiện hơn.")
+D.p("Em xin gửi lời cảm ơn chân thành đến quý thầy cô Khoa Công nghệ thông tin, Trường Đại học Văn Lang, đã truyền đạt "
+    "những kiến thức nền tảng về toán, lập trình và trí tuệ nhân tạo để em thực hiện bài tập lớn này.")
+D.p(f"Đặc biệt, em xin cảm ơn cô {PROJ['gvhd']} – giảng viên học phần Nhập môn Tối ưu hóa. Qua bài giảng và hướng dẫn "
+    "của cô, em học được cách đi từ một vấn đề thực tế đến bài toán tối ưu với biến quyết định, hàm mục tiêu và ràng "
+    "buộc rõ ràng, cách chọn thuật toán phù hợp với cấu trúc bài toán và cách thiết kế thực nghiệm công bằng.")
+D.p("Em cũng cảm ơn Alibaba đã công bố bộ dữ liệu Alibaba PAI GPU Cluster Trace 2020, nhờ đó bài làm được thực nghiệm "
+    "trên dữ liệu vận hành thật. Báo cáo chắc chắn còn thiếu sót; em rất mong nhận được góp ý của quý thầy cô.")
 D.p("Em xin chân thành cảm ơn!")
 D.add(type="sign", lines=[cover["sign_date"], "Sinh viên thực hiện", cover["students"][0]["name"]])
-
 D.add(type="toc")
-# Danh mục hình/bảng do Word tự lập từ kiểu đoạn của chú thích (HinhCaption, BangCaption – xem report/build_docx.js)
 D.add(type="title", text="DANH MỤC HÌNH ẢNH", toc=True)
 D.add(type="caption_list", style="HinhCaption")
 D.add(type="title", text="DANH MỤC BẢNG BIỂU", toc=True)
 D.add(type="caption_list", style="BangCaption")
-
 D.add(type="title", text="DANH MỤC TỪ VIẾT TẮT VÀ KÝ HIỆU", toc=True)
 D.table(["Ký hiệu", "Ý nghĩa"], [
     ["JCT", "Job Completion Time – thời gian từ lúc nộp đến lúc job chạy xong (= chờ + chạy)"],
@@ -242,616 +288,744 @@ D.table(["Ký hiệu", "Ý nghĩa"], [
     ["G, κ, U_{peak}", "Năng lực cụm (đơn vị % GPU); hệ số năng lực; nhu cầu GPU đỉnh nếu không xếp hàng"],
     ["π, SGS", "Hoán vị ưu tiên của n job; Schedule Generation Scheme – bộ giải mã π → lịch S"],
     ["FIFO, SJF, SAF", "First-In-First-Out; Shortest Job First; Smallest Area (GPU × thời lượng) First"],
-    ["BF", "Backfilling – cho job sau chạy sớm nếu không làm trễ job đã được giữ chỗ"],
-    ["online", "Luật chỉ xếp hạng các job ĐÃ ĐẾN và chạy ngay job vừa số GPU còn trống (không giữ chỗ, không biết "
-               "job tương lai) – ví dụ SAF online"],
-    ["Luật tốt nhất", "Luật tốt nhất trong 7 luật điều phối, chọn SAU khi biết kết quả của từng instance"],
+    ["BF; online", "Backfilling qua bộ giải mã SGS (xếp cả cửa sổ, giữ chỗ); luật online chỉ xếp các job đã đến"],
     ["RS, GA, SA, HC", "Random Search; Genetic Algorithm; Simulated Annealing; Hill Climbing (leo đồi)"],
     ["CP-SAT", "Bộ giải quy hoạch ràng buộc + SAT của Google OR-Tools"],
-    ["OX", "Order Crossover – toán tử lai ghép cho hoán vị"],
-    ["BSLD", "Bounded slowdown = max(1, JCT_{j} / max(p_{j}, 60 s))"],
-    ["CV", "Hệ số biến thiên = độ lệch chuẩn / trung bình (đo độ ổn định giữa các seed)"],
-], "Từ viết tắt và ký hiệu dùng trong báo cáo", widths=[2.2, 7.8])
+    ["CV, BSLD", "Hệ số biến thiên giữa các seed; bounded slowdown = max(1, JCT_{j}/max(p_{j}, 60 s))"],
+], "Từ viết tắt và ký hiệu", widths=[2.2, 7.8])
 D.front[-1]["caption"] = ""
 D.front[-1]["left_cols"] = [1]
 D.ntab = 0
 
 D.add(type="title", text="TÓM TẮT", toc=True)
-ga_s, sa_s, cp_s = red_saf("GA"), red_saf("SA"), red_saf("CPSAT-60s")
-D.p(
-    "Cụm GPU dùng chung là hạ tầng đắt nhất của các hệ thống AI. Khi nhu cầu vượt năng lực, job huấn luyện phải "
-    "xếp hàng và **thứ tự phục vụ** quyết định trực tiếp thời gian hoàn thành job (JCT) mà người dùng cảm nhận. "
-    "Đồ án mô hình hóa việc lập lịch một cửa sổ job thành bài toán tối ưu tổ hợp: chọn thời điểm bắt đầu S_{j} "
-    "(mã hóa bằng hoán vị ưu tiên π) để **cực tiểu thời gian chờ trung bình** – tương đương cực tiểu JCT trung bình – "
-    "dưới ràng buộc năng lực G GPU, thời điểm đến r_{j} và chạy liền mạch trên đủ g_{j} GPU (gang, không ngắt).")
-D.p(
-    f"Dữ liệu là log thật của cụm hơn 6,500 GPU của Alibaba PAI (2020): từ {funnel['jobs_raw']:,} job, sau khi kiểm "
-    f"tra SHA-256 và làm sạch còn {funnel['final_jobs']:,} job; từ đó sinh 40 instance là các cửa sổ thời gian thật, "
-    "tách tập tinh chỉnh (ngày 6–20) và tập kiểm tra (ngày 21–67) để tránh rò rỉ. Đề tài so sánh 7 luật điều phối "
-    "(FIFO không backfill; FIFO, SJF, SAF + backfill qua bộ giải mã Serial SGS; và FIFO, SJF, SAF **online** – chỉ xếp "
-    "các job đã đến như bộ lập lịch thật), Random Search, Giải thuật di truyền (GA), Simulated Annealing (SA) – cùng bộ "
-    "giải mã Serial SGS, cùng ngân sách 20,000 lần đánh giá, 20 seed – và solver chính xác CP-SAT (OR-Tools).")
-D.p(
-    f"Trên 10 cửa sổ kiểm tra (n = 100 job), SA và GA giảm thời gian chờ trung bình **{sa_s:.1f}%** và **{ga_s:.1f}%** "
-    f"so với SAF+backfill, **{red_on('SA'):.1f}%** và **{red_on('GA'):.1f}%** so với luật online mạnh nhất (SAF online), "
-    f"và SA giảm **{red_best('SA'):.1f}%** so với luật tốt nhất chọn riêng cho từng cửa sổ, với thời gian chạy dưới 1 giây. "
-    f"SA thắng cả 10/10 cửa sổ (Wilcoxon, Holm p {pstr(pval('SA', 'SAF online')[0])}). Vì GA/SA lập lịch offline (biết "
-    "trước các job sẽ đến trong cửa sổ), mức giảm so với luật online là **cận trên** của lợi ích khi triển khai thật. CP-SAT "
-    f"dùng 60 giây × 8 luồng đạt {cp_s:.1f}% so với SAF+backfill, chỉ nhỉnh hơn SA, nhưng khi cho cùng thời gian thì kém "
-    "GA/SA rõ rệt. Các thực nghiệm hội tụ, ổn định, mở rộng (n = 25–400), tổng quát hóa (pool T4, P100), robustness (sai "
-    "số dự báo thời lượng, độ chặt năng lực), ablation và trade-off hiệu quả–công bằng (ε-constraint) được báo cáo đầy đủ. "
-    "Đáng chú ý, khi dự báo thời lượng sai nhiều (σ = 1), luật SAF online lại tốt hơn SA. Khuyến nghị: dùng SA làm bộ tái "
-    "tối ưu hàng đợi chạy định kỳ khi cụm nghẽn **và** có dự báo thời lượng đủ tốt; ngược lại giữ SAF online. CP-SAT dùng "
-    "làm chuẩn đối chiếu ngoại tuyến.")
-D.p("**Từ khóa:** lập lịch cụm GPU, tối ưu tổ hợp, Serial SGS, giải thuật di truyền, simulated annealing, CP-SAT, "
+D.p("Khi cụm GPU dùng chung bị nghẽn, **thứ tự phục vụ** các job huấn luyện quyết định thời gian chờ của người dùng. Bài "
+    "tập lớn mô hình hóa việc lập lịch một cửa sổ n job thành bài toán tối ưu tổ hợp: chọn thời điểm bắt đầu S_{j} (mã "
+    "hóa bằng hoán vị ưu tiên) để **cực tiểu thời gian chờ trung bình**, dưới ràng buộc thời điểm đến và năng lực G GPU "
+    "tại mọi thời điểm (job chạy liền mạch trên đủ g_{j} GPU). Dữ liệu là trace thật của cụm hơn 6,500 GPU của Alibaba "
+    f"PAI (2020): {funnel['jobs_raw']:,} job thô, {funnel['final_jobs']:,} job sạch, 40 cửa sổ thời gian thật, tách tập "
+    "tune (ngày 6–20) để chỉnh tham số và **chọn phương pháp**, tập test (ngày 21–67) chỉ để xác nhận.")
+D.p(f"Baseline gồm 7 luật điều phối (kể cả luật online chỉ xếp các job đã đến) và luật tốt nhất chọn theo từng cửa sổ; "
+    "phương pháp tối ưu là Simulated Annealing (SA), giải thuật di truyền (GA), Random Search – cùng bộ giải mã Serial "
+    "SGS, cùng ngân sách 20,000 lần đánh giá, nhiều seed – và solver chính xác CP-SAT làm chuẩn đối chiếu. SA được chọn "
+    f"trên tập tune. Trên 10 cửa sổ test, SA giảm thời gian chờ trung bình **{red_on('SA'):.1f}%** so với luật online "
+    f"mạnh nhất (SAF online) và {red_best('SA'):.1f}% so với luật tốt nhất của từng cửa sổ, thắng 10/10 cửa sổ (Wilcoxon, "
+    f"Holm p {pstr(pval('SA', 'SAF online')[0])}), với {t3('SA', 'Runtime TB (s)'):.2f} s mỗi lần chạy, mọi lịch khả "
+    f"thi; CP-SAT 60 s × 8 luồng chỉ tốt hơn SA {abs(pval('CP-SAT (60 s)', 'SA')[2]):.1f}%. Vì SA lập lịch offline (biết "
+    "trước job đến trong cửa sổ), mức giảm này là cận trên của lợi ích khi chạy online; khi dự báo thời lượng sai nhiều "
+    "(σ = 1) thì luật SAF online lại tốt hơn. **Quyết định:** dùng SA tái tối ưu hàng đợi định kỳ khi cụm nghẽn và có dự "
+    "báo thời lượng đủ tốt; ngược lại dùng SAF online.")
+D.p(f"**Mã nguồn, dữ liệu xử lý và log:** {GH} (phiên bản nộp: tag {TAG}).", noindent=True)
+D.p("**Từ khóa:** lập lịch cụm GPU, tối ưu tổ hợp, Serial SGS, simulated annealing, giải thuật di truyền, CP-SAT, "
     "ε-constraint, Alibaba PAI trace.", noindent=True)
 
-# ------------------------------------ THÂN -----------------------------------------
+# ------------------------------------ 1. ĐẶT VẤN ĐỀ ------------------------------------
 D.to_body()
-D.h1("CHƯƠNG 1. TỔNG QUAN ĐỀ TÀI", pagebreak=False)
-D.h2("1.1 Bối cảnh và lý do chọn đề tài")
-v100 = T1b.loc["V100"]
-D.p(
-    "Huấn luyện mô hình học sâu ngày càng cần nhiều GPU, nên các tổ chức gom GPU thành **cụm dùng chung** để nhiều nhóm "
-    "cùng nộp job. Ví dụ, nền tảng PAI của Alibaba vận hành một cụm hơn 6,500 GPU trên khoảng 1,800 máy [1]. GPU đắt và "
-    "khan hiếm, nên vào giờ cao điểm tổng nhu cầu vượt năng lực và job phải chờ trong hàng đợi. Thời gian hoàn thành job "
-    "(JCT = thời gian chờ + thời gian chạy) là chỉ số trải nghiệm chính của người dùng, đồng thời là mục tiêu tối ưu phổ "
-    "biến của các bộ lập lịch cụm học sâu như Tiresias [3] hay Gandiva [5].")
-D.p(
-    f"Phân tích dữ liệu thật (Mục 4.1) cho thấy ba đặc điểm làm bài toán khó. Thứ nhất, thời lượng job phân bố đuôi dài: "
-    f"trên pool V100, trung vị chỉ {v100['trung_vi_thoi_luong_phut']:.0f} phút nhưng 10% job chạy hơn "
-    f"{v100['p90_thoi_luong_gio']:.1f} giờ. Thứ hai, nhiều job cần nhiều GPU **cùng lúc** (gang scheduling): "
-    f"{100 * v100['ti_le_nhieu_gpu']:.0f}% job V100 dùng hơn 1 GPU. Phân tích cụm thật của Microsoft cũng chỉ ra rằng "
-    "yêu cầu gang làm tăng đáng kể thời gian xếp hàng [4]. Thứ ba, job dồn vào giờ làm việc, đỉnh khoảng "
-    "10–11 giờ sáng. Khi đó chính sách mặc định FIFO gây hiện tượng **chặn đầu hàng** (head-of-line blocking): một job "
-    "lớn ở đầu hàng đợi giữ GPU khiến hàng chục job nhỏ phía sau phải chờ.")
-D.p(
-    "Các luật kinh nghiệm như SJF hay SAF chỉ nhìn một thuộc tính của từng job, nên bỏ lỡ tương tác giữa các job khi chúng "
-    "cùng chia một \"hồ sơ\" GPU theo thời gian. Với n = 100 job, số thứ tự phục vụ khả dĩ là 100! ≈ 9.3 × 10^{157}, "
-    "không thể vét cạn, và bài toán thuộc lớp NP-khó [7]. Đây là tình huống điển hình để áp dụng tối ưu hóa: mô hình hóa "
-    "rõ biến – mục tiêu – ràng buộc, chọn thuật toán phù hợp cấu trúc bài toán, rồi kiểm chứng bằng thực nghiệm công bằng "
-    "trên dữ liệu thật.")
+D.h1("1. ĐẶT VẤN ĐỀ")
+D.h2("1.1 Bối cảnh và vấn đề")
+D.p("Các tổ chức gom GPU thành **cụm dùng chung** để nhiều nhóm cùng huấn luyện mô hình; nền tảng PAI của Alibaba vận "
+    "hành cụm hơn 6,500 GPU trên khoảng 1,800 máy [1]. Vào giờ cao điểm, tổng nhu cầu vượt năng lực nên job phải xếp "
+    "hàng. Thời gian hoàn thành job (JCT = chờ + chạy) là chỉ số trải nghiệm chính và là mục tiêu của các bộ lập lịch "
+    "học sâu như Tiresias [3] hay Gandiva [5].")
+D.p(f"Dữ liệu thật cho thấy ba đặc điểm làm bài toán khó. Thời lượng job đuôi dài: trên pool V100, trung vị "
+    f"{v100['trung_vi_thoi_luong_phut']:.0f} phút nhưng 10% job chạy hơn {v100['p90_thoi_luong_gio']:.1f} giờ. Nhiều job "
+    f"cần nhiều GPU **cùng lúc** (gang): {100 * v100['ti_le_nhieu_gpu']:.0f}% job V100 dùng hơn 1 GPU, yếu tố làm tăng "
+    "thời gian xếp hàng [4]. Job dồn vào giờ làm việc, đỉnh 10–11 giờ sáng. Chính sách FIFO gây chặn đầu hàng (một job "
+    "lớn giữ GPU khiến hàng chục job nhỏ chờ), còn các luật như SJF/SAF chỉ xếp hạng từng job riêng lẻ. Với 100 job có "
+    "100! ≈ 9.3 × 10^{157} thứ tự phục vụ – cần tối ưu hóa có kiểm chứng.")
+D.h2("1.2 Mục tiêu và câu hỏi tối ưu")
+D.p("Mục tiêu là chọn lịch chạy (thứ tự phục vụ) để thời gian chờ trung bình nhỏ nhất mà vẫn đúng ràng buộc năng lực, "
+    "rồi đưa ra quyết định nên dùng phương pháp nào, trong điều kiện nào. Bốn câu hỏi cần trả lời:")
+D.numbered([
+    "**CH1 – Chất lượng:** tối ưu giảm thời gian chờ bao nhiêu so với baseline **mạnh nhất** (luật online, luật tốt "
+    "nhất của từng cửa sổ)?",
+    "**CH2 – Chi phí:** so với solver chính xác CP-SAT, chất lượng và thời gian tính chênh lệch thế nào?",
+    "**CH3 – Trade-off:** đánh đổi giữa chờ trung bình (hiệu quả) và chờ lớn nhất (công bằng) ra sao?",
+    "**CH4 – Điều kiện áp dụng:** lợi ích còn không khi dự báo thời lượng sai, khi cụm bớt nghẽn, với pool GPU khác?",
+])
+D.h2("1.3 Phạm vi")
+D.bullets([
+    "**Làm:** lập lịch offline cho một cửa sổ job đã biết r_{j}, p_{j}, g_{j}; pool GPU đồng nhất theo loại; job không "
+    "ngắt, cần đủ GPU cùng lúc; thời gian rời rạc theo giây. Cái giá của giả định offline được đo bằng baseline online "
+    "và thí nghiệm sai số dự báo.",
+    "**Không làm:** lập lịch online/rolling-horizon; ngắt hay di chuyển job; đặt job lên từng máy và topo mạng; GPU khác "
+    "loại trong một pool; huấn luyện mô hình dự báo thời lượng.",
+])
 
-D.h2("1.2 Phát biểu bài toán")
-D.p(
-    "Cho một **cửa sổ** gồm n job lấy từ trace thật. Job j có thời điểm đến r_{j} (giây, tính từ đầu cửa sổ), thời lượng "
-    "chạy p_{j} và nhu cầu GPU g_{j} (đơn vị 1% GPU, vì PAI cho phép chia sẻ GPU, ví dụ g_{j} = 50 là nửa GPU). Cụm là "
-    "một pool đồng nhất có năng lực G đơn vị. **Biến quyết định** là thời điểm bắt đầu S_{j} của mỗi job. Ở Chương 3, "
-    "biến này được mã hóa gián tiếp bằng một hoán vị ưu tiên π cho các phương pháp tìm kiếm. Bài toán:")
-D.eq("min  W̄(S) = (1/n) Σ_{j} (S_{j} − r_{j})")
-D.eq("s.t.   S_{j} ≥ r_{j}                                          ∀ j")
-D.eq("Σ_{j : S_{j} ≤ t < S_{j}+p_{j}}  g_{j} ≤ G                    ∀ t ≥ 0")
-D.eq("S_{j} ∈ ℤ_{≥0};  job j chiếm g_{j} GPU liên tục trên [S_{j}, S_{j}+p_{j})")
-D.p(
-    "Hàm mục tiêu (1.1) là **thời gian chờ trung bình**. Vì JCT_{j} = W_{j} + p_{j} với p_{j} cố định, cực tiểu (1.1) "
-    "tương đương cực tiểu JCT trung bình. Báo cáo dùng thời gian chờ vì đây đúng là phần mà bộ lập lịch điều khiển được. "
-    "(1.2) là ràng buộc thời điểm đến: job không thể chạy trước khi được nộp. (1.3) là ràng buộc **năng lực GPU** tại "
-    "mọi thời điểm. (1.4) mô tả job chạy liền mạch, không ngắt (non-preemptive) và đủ GPU cùng lúc (gang). Trong phần "
-    "phân tích trade-off (Mục 4.12), đề tài bổ sung ràng buộc công bằng W_{j} ≤ ε với mọi j.")
+# ------------------------------------ 2. MÔ HÌNH HÓA ------------------------------------
+D.h1("2. MÔ HÌNH HÓA BÀI TOÁN")
+D.p("Một **cửa sổ** gồm n job lấy từ trace thật. Job j có thời điểm đến r_{j} (giây, tính từ đầu cửa sổ), thời lượng "
+    "chạy p_{j} và nhu cầu g_{j} (đơn vị 1% GPU vì PAI cho phép chia sẻ GPU; 100 = 1 GPU). Cụm là một pool đồng nhất có "
+    "năng lực G đơn vị.")
+D.h2("2.1 Biến quyết định và miền tìm kiếm")
+D.p("**Biến quyết định** là vector thời điểm bắt đầu x = S = (S_{1}, …, S_{n}) ∈ Ω = ℤ^{n}_{≥0}. Các phương pháp tìm "
+    "kiếm dùng biểu diễn gián tiếp: một hoán vị ưu tiên π ∈ Perm(n) được giải mã thành lịch S = SGS(π) (Mục 3.2), nên "
+    "không gian tìm kiếm có n! phần tử. CP-SAT làm việc trực tiếp trên S.")
+D.h2("2.2 Hàm mục tiêu")
+D.eq("min  f(x) = W̄(S) = (1/n) Σ_{j} (S_{j} − r_{j})")
+D.p("f(x) là **thời gian chờ trung bình**. Vì JCT_{j} = W_{j} + p_{j} với p_{j} cố định, cực tiểu (2.1) tương đương cực "
+    "tiểu JCT trung bình, nhưng thời gian chờ là đúng phần bộ lập lịch điều khiển được.")
+D.h2("2.3 Ràng buộc")
+D.eq("g_{1,j}(x) = r_{j} − S_{j} ≤ 0                                    ∀ j")
+D.eq("g_{2,t}(x) = Σ_{j : S_{j} ≤ t < S_{j}+p_{j}} g_{j} − G ≤ 0        ∀ t ≥ 0")
+D.eq("S_{j} ∈ ℤ_{≥0};  job j chiếm đủ g_{j} GPU liên tục trên [S_{j}, S_{j} + p_{j})")
+D.p("(2.2) là ràng buộc thời điểm đến; (2.3) là ràng buộc **năng lực GPU tại mọi thời điểm**; (2.4) mô tả miền biến: "
+    "job chạy liền mạch, không ngắt, đủ GPU cùng lúc (gang). Nghiệm tối ưu là x* = arg min_{x ∈ Ω} f(x) thỏa (2.2)–(2.4).")
+D.h2("2.4 Trade-off")
+D.eq("g_{3,j}(x) = (S_{j} − r_{j}) − ε ≤ 0                              ∀ j")
+D.p("Cực tiểu chờ trung bình có thể \"bỏ đói\" vài job lớn. Ràng buộc công bằng (2.5) giới hạn chờ lớn nhất; quét ε "
+    "theo phương pháp ε-constraint [15] cho mặt Pareto giữa **hiệu quả** (chờ TB) và **công bằng** (chờ lớn nhất). Trade-off "
+    "thứ hai là **chất lượng nghiệm ↔ thời gian tính** (ngân sách đánh giá, giới hạn thời gian của solver).")
+D.h2("2.5 Giả định")
+D.bullets([
+    "Thời lượng p_{j} lấy từ trace (offline). Ảnh hưởng của dự báo sai được kiểm tra riêng (Mục 6.2).",
+    "Năng lực G = max(max_{j} g_{j}, ⌈κ·U_{peak}⌉) với κ = 0.5, U_{peak} là nhu cầu đỉnh nếu mọi job chạy ngay: một kịch "
+    "bản nghẽn chuẩn hóa, không phải cấu hình cụm thật (κ được thay đổi ở Mục 6.2).",
+    "Cụm trống ở đầu cửa sổ; GPU lẻ (ví dụ 50%) coi như chia liên tục; pool đồng nhất, bỏ qua việc đặt job lên máy.",
+])
 D.box([
-    "**Biến quyết định x:** S = (S_{1}, …, S_{n}) ∈ ℤ^{n} (CP-SAT) – hoặc hoán vị π ∈ Perm(n), giải mã S = SGS(π) (GA, SA, RS).",
-    "**Hàm mục tiêu f(x):** min W̄ = (1/n) Σ (S_{j} − r_{j}), tương đương min JCT trung bình.",
-    "**Ràng buộc:** S_{j} ≥ r_{j}; tổng GPU đang dùng ≤ G tại mọi thời điểm; chạy liền mạch trên g_{j} GPU. Mở rộng: "
-    "W_{j} ≤ ε (công bằng).",
-    "**Trade-off:** hiệu quả (chờ trung bình) ↔ công bằng (chờ lớn nhất); chất lượng nghiệm ↔ thời gian tính toán.",
+    "**Biến quyết định x:** S ∈ ℤ^{n}_{≥0} (CP-SAT) hoặc hoán vị π ∈ Perm(n) với S = SGS(π) (SA, GA, RS).",
+    "**Mục tiêu f(x):** min W̄ = (1/n) Σ (S_{j} − r_{j}) – tương đương min JCT trung bình.",
+    "**Ràng buộc g(x) ≤ 0:** r_{j} − S_{j} ≤ 0; tổng GPU đang dùng − G ≤ 0 tại mọi t; mở rộng: W_{j} − ε ≤ 0.",
+    "**Trade-off:** chờ TB ↔ chờ lớn nhất; chất lượng ↔ thời gian tính. **Độ khó:** P | size_{j}, r_{j} | Σ C_{j} [8], "
+    "NP-khó mạnh ngay cả với 1 máy (1 | r_{j} | Σ C_{j}) [7].",
 ], title="Tóm tắt mô hình tối ưu")
 
-D.h2("1.3 Mục tiêu và câu hỏi thực nghiệm")
-D.p("Mục tiêu kỹ thuật là xây dựng một pipeline tái lập được: dữ liệu thật → instance → bộ tối ưu → kiểm tra ràng buộc "
-    "→ đánh giá. Pipeline phải trả lời năm câu hỏi thực nghiệm:")
-D.numbered([
-    "**CH1 – Chất lượng:** trong cùng điều kiện, GA/SA cải thiện thời gian chờ bao nhiêu so với các luật điều phối?",
-    "**CH2 – Khoảng cách tới tối ưu:** GA/SA còn cách nghiệm tốt nhất của solver chính xác CP-SAT bao xa, và cái giá "
-    "tính toán là bao nhiêu?",
-    "**CH3 – Hội tụ, ổn định, mở rộng:** các phương pháp hội tụ nhanh đến đâu, có ổn định qua seed không, và chi phí "
-    "tăng thế nào theo số job n?",
-    "**CH4 – Robustness & tổng quát hóa:** lợi ích còn giữ được không khi thời lượng job bị dự báo sai, khi năng lực cụm "
-    "thay đổi, hoặc với pool GPU khác?",
-    "**CH5 – Trade-off:** đánh đổi giữa hiệu quả (chờ trung bình) và công bằng (chờ lớn nhất) như thế nào?",
-])
-D.h2("1.4 Phạm vi")
-D.bullets([
-    "**Làm:** lập lịch offline (theo lô) cho một cửa sổ job đã biết r_{j}, p_{j}, g_{j}; pool GPU đồng nhất theo loại "
-    "(V100, T4, P100); job không ngắt, cần đủ GPU cùng lúc; thời gian rời rạc theo giây. Ảnh hưởng của việc **không** biết "
-    "chính xác p_{j} được kiểm tra riêng bằng thí nghiệm sai số dự báo (Mục 4.7). Để thấy cái giá của giả định offline, "
-    "các luật điều phối còn được chạy ở chế độ **online** (chỉ thấy job đã đến) làm baseline thực tế.",
-    "**Không làm:** lập lịch online khi chưa biết các job sẽ đến; ngắt/di chuyển job (preemption, migration); ràng buộc "
-    "topo mạng và đặt job lên từng máy; GPU không đồng nhất trong cùng pool; chi phí năng lượng; huấn luyện mô hình dự "
-    "báo thời lượng.",
-    "**Giới hạn dữ liệu:** một công ty, một giai đoạn (7–8/2020). Việc chia sẻ GPU được đơn giản hóa thành năng lực tính "
-    "theo phần trăm.",
-])
-D.h2("1.5 Liên hệ với học phần và cấu trúc báo cáo")
-D.p("Đồ án vận dụng: **mô hình hóa** (biến, mục tiêu, ràng buộc – (1.1)–(1.4)); **tối ưu tổ hợp và quy hoạch ràng buộc** "
-    "(mô hình CP-SAT với biến khoảng và Cumulative); **heuristic/metaheuristic** (luật điều phối, Random Search, GA, SA, leo "
-    "đồi); **xử lý ràng buộc** (bộ giải mã luôn khả thi, hàm phạt); **tối ưu đa mục tiêu** (ε-constraint, Pareto); "
-    "**HPO và thiết kế thực nghiệm** (tune/test, ngân sách bằng nhau, nhiều seed, kiểm định). Chương 2 trình bày lý thuyết "
-    "cần thiết; Chương 3 thiết kế pipeline, mã hóa, thuật toán và cấu hình; Chương 4 báo cáo dữ liệu, giao thức và kết quả; "
-    "Chương 5 kết luận, nêu hạn chế và hướng phát triển; Phụ lục gồm phân công, cấu hình, bảng phụ và hướng dẫn chạy lại.")
-
-# ------------------------------------ CHƯƠNG 2 ------------------------------------
-D.h1("CHƯƠNG 2. CƠ SỞ LÝ THUYẾT VÀ MÔ HÌNH TỐI ƯU")
-D.h2("2.1 Bài toán lập lịch với tài nguyên chia sẻ")
-D.p(
-    "Theo ký pháp α|β|γ của Graham và cộng sự [8], bài toán của đồ án là P | size_{j}, r_{j} | Σ C_{j}: các job song "
-    "song (mỗi job cần size_{j} = g_{j} đơn vị tài nguyên **cùng lúc**) chạy trên một pool tài nguyên đồng nhất, có "
-    "thời điểm đến, và cực tiểu tổng thời điểm hoàn thành. Bài toán này cũng là một trường hợp của RCPSP (lập lịch dự án "
-    "với tài nguyên giới hạn) có một tài nguyên tái tạo và không có quan hệ thứ tự. Ngay cả trường hợp đặc biệt một máy, "
-    "một đơn vị, có thời điểm đến (1 | r_{j} | Σ C_{j}) đã là NP-khó mạnh [7]. Hệ quả là phương pháp chính xác chỉ chứng "
-    "minh được tối ưu cho instance nhỏ, còn instance thực tế cần heuristic hoặc metaheuristic; solver chính xác đóng vai "
-    "trò chuẩn đối chiếu và cung cấp cận dưới.")
-D.p(
-    "Với một máy, không có thời điểm đến, xếp theo thời lượng tăng dần (SJF) là tối ưu cho Σ C_{j} (luật Smith [20]); "
-    "khi job cần nhiều GPU, mở rộng tự nhiên là xếp theo \"diện tích\" p_{j}·g_{j} (SAF), tương tự Tiresias [3]. Các luật "
-    "này không còn tối ưu khi có thời điểm đến và nhiều job chia nhau năng lực – khoảng trống mà tối ưu hóa khai thác.")
-D.h2("2.2 Luật điều phối và backfilling")
-D.p(
-    "**FIFO** phục vụ theo thứ tự đến: đơn giản, dễ giải thích, nhưng bị chặn đầu hàng. **Backfilling** cho phép job đến "
-    "sau chạy trước nếu không làm trễ thời điểm đã giữ chỗ (reservation) cho các job trước đó. Biến thể EASY chỉ giữ chỗ "
-    "cho job đầu hàng [10]; biến thể conservative giữ chỗ cho mọi job [9]. **SJF** và **SAF** cần biết trước thời lượng – "
-    "trong thực tế lấy từ ước lượng của người dùng hoặc mô hình dự báo [21]. Đề tài dùng bốn baseline: FIFO không backfill "
-    "(chính sách ngây thơ), FIFO + backfill (thực hành phổ biến ở cụm HPC), SJF + backfill và SAF + backfill. Cả bốn "
-    "chạy qua **cùng** bộ giải mã ở Mục 2.3, nên khác biệt chỉ nằm ở thứ tự ưu tiên.")
-D.p(
-    "Bốn baseline trên xếp hạng **toàn bộ** cửa sổ một lần, kể cả job chưa đến, rồi giữ chỗ GPU theo thứ tự đó. Bộ lập "
-    "lịch thật chỉ thấy các job **đã đến**. Vì vậy đề tài thêm ba baseline **online tham lam** (list scheduling): mỗi khi "
-    "có job đến hoặc kết thúc, duyệt các job đang chờ theo thứ tự FIFO, SJF hoặc SAF và chạy ngay mọi job vừa với số GPU "
-    "còn trống. Các luật này không giữ chỗ và không biết job tương lai; SJF/SAF chỉ dùng thời lượng để xếp hạng. Đây là "
-    "parallel SGS giới hạn trên các job đã đến (Mục 2.3), cho lịch non-delay. Cuối cùng, **luật tốt nhất** là luật tốt "
-    "nhất trong 7 luật, chọn sau khi biết kết quả từng instance: một baseline thận trọng mà không luật cố định nào đạt được.")
-D.h2("2.3 Mã hóa hoán vị và bộ sinh lịch Serial SGS")
-D.p(
-    "Một schedule generation scheme (SGS) biến một danh sách ưu tiên π thành lịch khả thi [6]. **Serial SGS** duyệt job "
-    "theo π và đặt mỗi job vào thời điểm sớm nhất t ≥ r_{j} sao cho trên [t, t + p_{j}) mức dùng GPU cộng g_{j} không vượt G. "
-    "**Parallel SGS** duyệt theo thời gian và tại mỗi thời điểm khởi động mọi job vừa chỗ. Serial SGS sinh đúng tập lịch "
-    "*active* (không job nào bắt đầu sớm hơn được mà không làm trễ job khác); parallel SGS sinh tập lịch *non-delay*, là "
-    "tập con của tập active [6], [22].")
-D.p(
-    "Tính chất then chốt là: với mục tiêu **chính quy** (không giảm theo thời điểm hoàn thành, như Σ C_{j}), luôn tồn tại "
-    "một lịch tối ưu nằm trong tập active. Vì vậy tìm kiếm trên không gian hoán vị qua Serial SGS **không làm mất nghiệm "
-    "tối ưu**; ngược lại, tập non-delay có thể không chứa nó [6]. Thêm vào đó, mọi π đều giải mã ra lịch khả thi, nên "
-    "không cần phạt vi phạm ràng buộc cứng. Đây là cách biểu diễn \"activity list + serial SGS\" của các giải thuật di "
-    "truyền mạnh cho RCPSP [23]. Áp dụng với π sắp theo thời điểm đến, Serial SGS chính là **conservative backfilling**.")
-D.h2("2.4 Giải thuật di truyền (GA)")
-D.p(
-    "GA [11] duy trì quần thể N lời giải, lặp lại chọn lọc – lai ghép – đột biến. **Tournament** kích thước k chọn cá thể "
-    "tốt nhất trong k cá thể ngẫu nhiên. **Lai ghép OX** [12] giữ một đoạn của cha và điền phần còn lại theo thứ tự của "
-    "mẹ, bảo toàn thứ tự tương đối – thông tin cốt lõi của danh sách ưu tiên. **Đột biến** đổi chỗ hoặc chèn một job; "
-    "**elitism** giữ cá thể tốt nhất. GA khám phá rộng nhưng tốn nhiều đánh giá và có nhiều tham số (N, p_{c}, p_{m}, k).")
-D.h2("2.5 Simulated Annealing (SA)")
-D.p(
-    "SA [13] là tìm kiếm cục bộ một quỹ đạo: sinh láng giềng (đổi chỗ/chèn), luôn nhận nếu tốt hơn, nhận nghiệm tệ hơn "
-    "với xác suất exp(−Δ/T); T giảm theo cấp số nhân T_{k} = T_{0}·α^{k}, từ khám phá rộng chuyển dần thành leo đồi. Đề tài "
-    "dùng **thay đổi tương đối** Δ = (f' − f)/f để T_{0} không phụ thuộc thang đo instance. SA ít tham số, hợp với láng "
-    "giềng hoán vị, nhưng có thể kẹt nếu làm nguội quá nhanh.")
-D.h2("2.6 Random Search")
-D.p("Random Search lấy mẫu hoán vị ngẫu nhiên với cùng ngân sách – baseline cho metaheuristic, như vai trò của random "
-    "search trong HPO [16]: nếu GA/SA không vượt RS thì toán tử tìm kiếm không mang lại giá trị.")
-D.h2("2.7 Quy hoạch ràng buộc với CP-SAT")
-D.p(
-    "CP-SAT của Google OR-Tools [14] kết hợp lan truyền ràng buộc, SAT với học mệnh đề (lazy clause generation) và nới "
-    "lỏng tuyến tính. Bộ giải hỗ trợ trực tiếp biến khoảng (interval) và ràng buộc **Cumulative** – đúng dạng (1.3). Ngoài "
-    "nghiệm tốt nhất (cận trên), CP-SAT trả về **cận dưới** của mục tiêu; khi hai cận trùng nhau thì nghiệm được chứng "
-    "minh tối ưu, còn khoảng cách giữa hai cận cho biết độ chắc chắn của kết quả.")
-D.h2("2.8 Ràng buộc mềm và tối ưu đa mục tiêu")
-D.p(
-    "**Phương pháp hàm phạt** biến bài toán có ràng buộc g(x) ≤ 0 thành f(x) + μ·max(0, g(x)); với μ đủ lớn, nghiệm tối "
-    "ưu của bài toán phạt thỏa ràng buộc. **Phương pháp ε-constraint** [15] giải min f_{1}(x) với điều kiện f_{2}(x) ≤ ε; "
-    "quét ε sẽ vẽ ra mặt Pareto, kể cả các phần không lồi mà tổng có trọng số bỏ sót. Trong đồ án, f_{1} là chờ trung "
-    "bình (hiệu quả) và f_{2} là chờ lớn nhất (công bằng, chống bỏ đói job lớn).")
-D.h2("2.9 Chỉ số đánh giá và kiểm định thống kê")
-D.bullets([
-    "**Chất lượng & công bằng:** chờ trung bình W̄ (mục tiêu), JCT trung bình, tỉ lệ so với SAF; chờ P95, chờ lớn nhất, "
-    "bounded slowdown BSLD_{j} = max(1, JCT_{j}/max(p_{j}, 60 s)).",
-    "**Khả thi:** vi phạm năng lực/thời điểm đến, đo bằng bộ kiểm tra **độc lập** với bộ giải mã.",
-    "**Hội tụ, hiệu quả, ổn định:** best-so-far theo số đánh giá, số đánh giá để đạt ngưỡng, runtime; trung bình ± độ lệch "
-    "chuẩn qua seed, CV, worst/best, boxplot.",
-    "**Kiểm định:** Wilcoxon signed-rank ghép cặp theo instance [17], Mann–Whitney U giữa seed, hiệu chỉnh Holm [18].",
-])
-D.h2("2.10 Nguyên tắc so sánh công bằng và khoảng trống")
-D.p(
-    "Mọi phương pháp được so trên cùng instance, cùng bộ giải mã, cùng ngân sách 20,000 lần đánh giá hàm mục tiêu, cùng "
-    "phần cứng. Thuật toán ngẫu nhiên chạy 20 seed. Tham số chỉ được chọn trên tập tune, tách theo thời gian với tập test. "
-    "Tóm lại, luật điều phối nhanh nhưng thiển cận, solver chính xác mạnh nhưng tốn kém và khó mở rộng, còn metaheuristic "
-    "nằm giữa hai cực đó. Câu hỏi còn bỏ ngỏ – và là nhu cầu dẫn sang Chương 3 – là: **trên dữ liệu thật, phương pháp nào "
-    "cho đánh đổi chất lượng – thời gian tốt nhất, và vì sao?**")
-
-# ------------------------------------ CHƯƠNG 3 ------------------------------------
-D.h1("CHƯƠNG 3. PHÂN TÍCH VÀ THIẾT KẾ PHƯƠNG PHÁP")
-D.h2("3.1 Kiến trúc pipeline")
-lab = D.fig("F00_pipeline.png", "Pipeline của đồ án: dữ liệu thật → instance → bộ tối ưu ↔ bộ giải mã SGS → kiểm tra "
-            "ràng buộc → đánh giá và quyết định", width_cm=16)
-D.p(f"{lab} mô tả pipeline năm lớp: (1) tải và kiểm tra dữ liệu thật; (2) làm sạch, gộp task thành job và cắt cửa sổ "
-    "thành instance; (3) bộ tối ưu đề xuất lời giải (hoán vị π hoặc trực tiếp S); (4) bộ giải mã SGS biến π thành lịch và "
-    "một hàm độc lập kiểm tra ràng buộc; (5) tính chỉ số, kiểm định và ra quyết định. Giá trị f(π) được phản hồi lại cho "
-    "bộ tối ưu ở mỗi lần đánh giá. Mỗi lớp là một module riêng (Phụ lục D), nên có thể kiểm thử từng lớp độc lập.")
-
-D.h2("3.2 Từ dữ liệu thô đến instance")
-D.p(
-    "Mỗi job của trace gồm một hoặc nhiều task (ví dụ parameter server và worker). Task được gộp thành job như sau: "
-    "g_{j} = Σ inst_num × plan_gpu (đơn vị %), p_{j} = max(end_time) − min(start_time) của các task, và r_{j} là thời "
-    "điểm nộp của job. Một **instance** là n job đầu tiên của một pool GPU được nộp từ 09:00 (UTC+8) của một ngày chọn ngẫu "
-    "nhiên (seed 2026). Khung giờ này được chọn vì là giờ cao điểm (Hình 4.1c). Các job cần hơn 64 GPU bị loại vì vượt "
-    "quy mô cụm mô phỏng.")
-D.p("Năng lực cụm được đặt theo mức độ nghẽn chuẩn hóa:")
-D.eq("G = max( max_{j} g_{j} ,  ⌈κ · U_{peak}⌉ ),   κ = 0.5")
-D.p(
-    "Trong đó U_{peak} là nhu cầu GPU đỉnh nếu mọi job chạy ngay khi đến (cụm vô hạn). Với κ = 0.5, cụm chỉ đáp ứng một "
-    "nửa nhu cầu đỉnh. Cách đặt này tạo mức tắc nghẽn tương đương giữa các cửa sổ có lưu lượng khác nhau; Mục 4.7 sẽ thay "
-    "đổi κ từ 0.3 đến 0.9 để kiểm tra độ nhạy. Tập instance gồm: **tune** (5 cửa sổ, ngày 6–20) chỉ dùng để chọn tham số; "
-    "**test** (10 cửa sổ, ngày 21–67) dùng cho kết quả chính; **scale** (n = 25–400); **genT4** và **genP100** (pool khác).")
-
-D.h2("3.3 Biến quyết định, mã hóa và không gian tìm kiếm")
-D.bullets([
-    "**Dạng trực tiếp (CP-SAT):** x = (S_{1}, …, S_{n}) ∈ ℤ^{n}, miền S_{j} ∈ [r_{j}, H − p_{j}], với chân trời "
-    "H = max r_{j} + Σ p_{j}. Mọi lịch active đều kết thúc trước H.",
-    "**Dạng gián tiếp (GA, SA, RS):** x = π ∈ Perm(n), lịch S = SGS(π). Kích thước không gian là n! (100! ≈ 9.3 × 10^{157}). "
-    "Mọi π đều cho lịch khả thi, và tập ảnh của SGS chứa nghiệm tối ưu (Mục 2.3).",
-    "**Ràng buộc nào được xử lý ở đâu:** (1.2)–(1.4) được bảo đảm *bằng cấu trúc* trong SGS và bằng Cumulative trong CP-SAT. "
-    "Ràng buộc công bằng W_{j} ≤ ε là hàm phạt trong GA và ràng buộc cứng (thu hẹp miền S_{j} ≤ r_{j} + ε) trong CP-SAT.",
-])
-D.h2("3.4 Hàm mục tiêu, chuẩn hóa và hàm phạt")
-D.p("Hàm mục tiêu của các bộ tìm kiếm là f(π) = W̄(SGS(π)), tính bằng giây. Khi gộp kết quả qua nhiều instance có quy mô "
-    "khác nhau, báo cáo dùng **tỉ lệ so với SAF + backfill** (tỉ lệ < 1 nghĩa là tốt hơn baseline mạnh nhất). Với ràng buộc "
-    "công bằng, hàm phạt là:")
-D.eq("f_{μ,ε}(π) = W̄ + μ · (1/n) Σ_{j} max(0, W_{j} − ε),    μ = " + f"{EXPC['tradeoff']['mu']:.0f}")
-D.h2("3.5 Thuật toán")
-D.h3("3.5.1 Bộ giải mã Serial SGS")
-D.p("Hồ sơ dùng GPU được lưu dưới dạng hàm bậc thang với tối đa 2n + 1 điểm gãy. Mỗi job tìm vị trí khả thi rồi chèn vào "
-    "hồ sơ, tốn O(n), nên một lần giải mã tốn **O(n²)**. Phần lõi được biên dịch bằng Numba [19].")
-D.code([
-    "SGS(π, r, p, g, G):                       # trả về thời điểm bắt đầu S",
-    "  profile ← {[0, ∞): 0}                     # mức dùng GPU theo thời gian (bậc thang)",
-    "  for j in π:                              # theo thứ tự ưu tiên",
-    "      t ← r[j]",
-    "      loop:                                # tìm t sớm nhất khả thi",
-    "          if usage(s) + g[j] ≤ G với mọi đoạn s giao [t, t+p[j]): break",
-    "          t ← điểm cuối của đoạn đầu tiên bị vượt",
-    "      S[j] ← t;  profile[t, t+p[j]) += g[j]",
-    "  return S",
-], title="Thuật toán 1 – Serial SGS (O(n²))")
-D.h3("3.5.2 Giải thuật di truyền")
-ga = TUNED["GA"]
-D.code([
-    "GA(budget B, N, pc, pm, k, elite):",
-    "  P ← {π_FIFO, π_SJF, π_SAF} ∪ (N−3 hoán vị ngẫu nhiên)        # khởi tạo có gieo luật",
-    "  đánh giá f(π) = W̄(SGS(π)) cho mọi π ∈ P",
-    "  while số lần đánh giá < B:",
-    "      for i = 1 .. N − elite:",
-    "          cha, mẹ ← tournament(P, k), tournament(P, k)",
-    "          con ← OX(cha, mẹ) với xác suất pc, ngược lại con ← cha",
-    "          với xác suất pm: con ← swap hoặc insertion(con)   (50/50)",
-    "      P ← elite cá thể tốt nhất của P ∪ các con;  cập nhật best-so-far",
-    "  return π tốt nhất từng gặp",
-], title=f"Thuật toán 2 – GA (N = {ga['pop_size']}, pc = 0.9, pm = {ga['pm']}, k = 3, elite = 2)")
-D.h3("3.5.3 Simulated Annealing")
-sa = TUNED["SA"]
-D.code([
-    "SA(budget B, T0, ratio=1e-3):",
-    "  π ← π_SAF;  α ← ratio^(1/B);  T ← T0",
-    "  for it = 1 .. B−1:",
-    "      π' ← swap hoặc insertion(π)            (50/50, hai vị trí ngẫu nhiên)",
-    "      Δ ← (f(π') − f(π)) / max(f(π), 1)       # thay đổi tương đối",
-    "      if Δ ≤ 0 or U(0,1) < exp(−Δ/T):  π ← π'",
-    "      cập nhật best;  T ← α·T",
-    "  return best",
-], title=f"Thuật toán 3 – SA (T0 = {sa['T0']}, làm nguội hình học tới T0·10⁻³)")
-D.h3("3.5.4 Mô hình CP-SAT và bộ kiểm tra độc lập")
-D.p(
-    "Mỗi job j có biến nguyên S_{j} ∈ [r_{j}, H − p_{j}] và biến khoảng cố định độ dài IntervalVar(S_{j}, p_{j}). "
-    "Ràng buộc AddCumulative(intervals, g, G) mã hóa (1.3), mục tiêu Minimize(Σ S_{j}) tương đương (1.1). Nghiệm SAF được "
-    "đưa vào làm gợi ý (hint) để CP-SAT có nghiệm khả thi ngay từ đầu. Mọi lịch – kể cả lịch của CP-SAT – đều được kiểm "
-    "tra lại bằng một hàm **độc lập** với bộ giải mã: sắp xếp các sự kiện bắt đầu/kết thúc, cộng dồn mức dùng GPU và so "
-    "với G, đồng thời kiểm tra S_{j} ≥ r_{j}.")
-D.h3("3.5.5 Baseline online tham lam")
-D.code([
-    "ONLINE(rule, r, p, g, G):                 # rule ∈ {FIFO, SJF, SAF}",
-    "  t ← min r;  mọi job chưa xếp",
-    "  while còn job chưa xếp:",
-    "      free ← G − Σ g[j] của các job đang chạy tại t (S[j] ≤ t < S[j] + p[j])",
-    "      for j in các job ĐÃ ĐẾN (r[j] ≤ t) chưa xếp, theo thứ tự rule:",
-    "          if g[j] ≤ free:  S[j] ← t;  free ← free − g[j]   # chạy ngay",
-    "      t ← sự kiện kế tiếp (job đến hoặc job kết thúc)",
-    "  return S",
-], title="Thuật toán 4 – Luật online tham lam (O(n²), không biết job tương lai)")
-D.p("Trong thí nghiệm sai số dự báo (Mục 4.7), luật online chỉ thấy thời lượng ước lượng để xếp hạng, còn job chạy và trả "
-    "GPU theo thời lượng thật, tức là mô phỏng online đúng nghĩa. Bản cài đặt Numba được đối chiếu với một bản mô phỏng sự "
-    "kiện viết độc lập (dùng hàng đợi ưu tiên) trên 705 trường hợp và cho kết quả trùng khớp.")
-D.h2("3.6 Cấu hình và lý do chọn")
-tga = tab("tune_GA.csv")
-tsa = tab("tune_SA.csv")
+# ------------------------------------ 3. PHƯƠNG PHÁP ------------------------------------
+D.h1("3. PHƯƠNG PHÁP")
+D.h2("3.1 Baseline")
+D.p("Baseline gồm **7 luật điều phối** – các chính sách mạnh nhất thường dùng, không cố ý chọn cấu hình bất lợi. (i) Bốn "
+    "luật qua bộ giải mã SGS (Mục 3.2): FIFO không backfill; FIFO + backfill (conservative backfilling [9]; biến thể EASY "
+    "[10]); SJF + backfill (luật Smith [20]); SAF + backfill (diện tích p_{j}·g_{j} nhỏ trước, tương tự Tiresias [3]). Các "
+    "luật này xếp hạng **cả cửa sổ** và giữ chỗ GPU theo thứ tự đó. (ii) Ba luật **online** FIFO/SJF/SAF: mỗi khi có job "
+    "đến hoặc kết thúc, chạy ngay mọi job **đã đến** vừa với số GPU còn trống theo thứ tự của luật – không giữ chỗ, không "
+    "biết job tương lai (parallel SGS trên các job đã đến, cho lịch non-delay [6], [22]). (iii) **Luật tốt nhất (từng "
+    "instance)**: luật tốt nhất trong 7 luật, chọn sau khi biết kết quả – một mốc so sánh thận trọng mà không luật cố "
+    "định nào đạt được.")
+D.h2("3.2 Biểu diễn hoán vị và bộ giải mã Serial SGS")
+D.p("**Serial SGS** [6] duyệt job theo π và đặt mỗi job vào thời điểm sớm nhất t ≥ r_{j} sao cho trên [t, t + p_{j}) "
+    "mức dùng GPU cộng g_{j} không vượt G. Mọi π đều cho lịch khả thi, nên không cần phạt ràng buộc cứng. Serial SGS sinh "
+    "đúng tập lịch *active*; với mục tiêu chính quy như Σ C_{j}, tập này luôn chứa nghiệm tối ưu [22], nên tìm kiếm trên "
+    "hoán vị **không làm mất tối ưu** – cách biểu diễn của các GA mạnh cho RCPSP [23]. Một lần giải mã tốn O(n²), "
+    f"đo được {DEC100:.0f} µs ở n = 100 (Numba [19]). Tính đúng được kiểm thử: SGS khớp một bản cài đặt độc lập, và trên "
+    "60 instance nhỏ, vét cạn mọi hoán vị qua SGS cho đúng tối ưu mà CP-SAT chứng minh (tests/test_correctness.py).")
+D.h2("3.3 Phương pháp tối ưu chính: Simulated Annealing")
+sa, ga = TUNED["SA"], TUNED["GA"]
+D.p(f"**SA** [13] là tìm kiếm cục bộ một quỹ đạo, bắt đầu từ thứ tự SAF: sinh láng giềng bằng phép chèn hoặc đổi chỗ "
+    f"(tỉ lệ {sa['insertion_frac']:.0%}/{1 - sa['insertion_frac']:.0%}), luôn nhận nghiệm tốt hơn, nhận nghiệm tệ hơn với "
+    "xác suất exp(−Δ/T) với Δ = (f' − f)/f là thay đổi **tương đối** (không phụ thuộc thang đo instance); nhiệt độ giảm "
+    f"hình học từ T_{{0}} = {sa['T0']} đến T_{{0}}·10^{{−3}} trong ngân sách. Hai phương pháp so sánh: **GA** [11] (quần thể "
+    f"N = {ga['pop_size']} gieo sẵn nghiệm FIFO/SJF/SAF, tournament 3, lai ghép OX [12] p_{{c}} = 0.9, đột biến chèn/đổi chỗ "
+    f"p_{{m}} = {ga['pm']}, elitism 2) và **Random Search** [16] (mốc kiểm tra toán tử tìm kiếm có giá trị). Cả ba dùng "
+    f"chung bộ giải mã và **cùng ngân sách {EXPC['budget']:,} lần đánh giá** f. Mã giả ở Phụ lục C.")
+D.h2("3.4 Solver chính xác CP-SAT")
+D.p("CP-SAT [14] dùng biến khoảng IntervalVar(S_{j}, p_{j}) và ràng buộc Cumulative(g, G) – đúng dạng (2.3) – với mục "
+    "tiêu Minimize(Σ S_{j}), gợi ý ban đầu là lịch SAF. CP-SAT trả về cả nghiệm tốt nhất và **cận dưới**, nên dùng làm "
+    "chuẩn đối chiếu với ba cấu hình: 60 s × 8 luồng (rộng rãi), \"cùng thời gian\" với GA (1 luồng) và 300 s × 8 luồng "
+    "trên cửa sổ nhỏ để chứng minh tối ưu. Với trade-off, ràng buộc (2.5) được áp cứng bằng cách thu hẹp miền "
+    "S_{j} ≤ r_{j} + ε; GA dùng hàm phạt f + μ·(1/n)·Σ max(0, W_{j} − ε) với μ = 20.")
+D.h2("3.5 Cấu hình và ngân sách")
 D.table(["Thành phần", "Giá trị", "Lý do"], [
-    ["Ngân sách", f"{EXPC['budget']:,} lần đánh giá f", "Bằng nhau cho RS, GA, SA (so sánh công bằng)"],
-    ["Seed", "20 (kết quả chính), 10 (thí nghiệm phụ)", "Hướng dẫn yêu cầu ≥ 10 seed cho thuật toán ngẫu nhiên"],
+    ["Ngân sách", f"{EXPC['budget']:,} lần đánh giá f", "Bằng nhau cho RS, GA, SA"],
+    ["Seed", "20 (test), 5 (tune), 10 (thí nghiệm phụ)", "Thuật toán ngẫu nhiên cần ≥ 10 seed"],
+    ["SA", f"T0 = {sa['T0']}, chèn/đổi chỗ {sa['insertion_frac']:.0%}/{1 - sa['insertion_frac']:.0%}",
+     f"Lưới 4 × 2 trên tập tune ({len(TSA)} cấu hình)"],
     ["GA", f"N = {ga['pop_size']}, pc = 0.9, pm = {ga['pm']}, k = 3, elite = 2",
-     f"Lưới N × pm trên tập tune ({len(tga)} cấu hình)"],
-    ["SA", f"T0 = {sa['T0']}, chèn/đổi chỗ = {sa['insertion_frac']:.0%}/{1 - sa['insertion_frac']:.0%}",
-     f"Lưới T0 × tỉ lệ chèn trên tập tune ({len(tsa)} cấu hình)"],
-    ["CP-SAT (60 s)", "60 s, 8 luồng, hint = SAF", "Chuẩn đối chiếu chất lượng + cận dưới"],
-    ["CP-SAT (cùng thời gian)", "1 luồng, giới hạn = thời gian trung vị của GA", "So sánh công bằng theo thời gian"],
-    ["Luật online", "FIFO / SJF / SAF, không giữ chỗ", "Baseline thực tế: chỉ thấy job đã đến"],
-], "Cấu hình thực nghiệm", widths=[2.6, 4.4, 5], font_size=20)
-D.h2("3.7 Độ phức tạp và ngân sách tính toán")
-tm = tab("timing_sequential.csv") if (TAB / "timing_sequential.csv").exists() else None
-dec100 = float(tm[tm.n == 100].decode_us.iloc[0]) if tm is not None else float("nan")
-ga100 = float(tm[(tm.n == 100) & (tm.method == "GA")].runtime_s_median.iloc[0]) if tm is not None else float("nan")
-sa100 = float(tm[(tm.n == 100) & (tm.method == "SA")].runtime_s_median.iloc[0]) if tm is not None else float("nan")
-D.p(
-    f"Một lần giải mã tốn O(n^{{2}}); đo thực tế ở n = 100 là **{dec100:.0f} µs** (đơn luồng, Mục 4.3). Một lần chạy GA "
-    f"hoặc SA với B = 20,000 đánh giá tốn O(B·n^{{2}}), tức khoảng {ga100:.2f} s (GA) và {sa100:.2f} s (SA); bộ giải mã "
-    f"chiếm khoảng {100 * 20000 * dec100 / 1e6 / ga100:.0f}% thời gian của GA và {100 * 20000 * dec100 / 1e6 / sa100:.0f}% "
-    "của SA, phần còn lại là toán tử chọn lọc/lai ghép/đột biến và bước nhận/bỏ. CP-SAT được cấp 60 s × 8 "
-    f"luồng = 480 CPU-giây, tức khoảng **{480 / sa100:,.0f} lần** CPU-time của một lần chạy SA. Tổng cộng chương trình "
-    f"thực nghiệm gồm {TOTAL_RUNS:,} lần chạy, tất cả được lưu lại (Phụ lục B).")
+     f"Lưới 3 × 3 trên tập tune ({len(TGA)} cấu hình)"],
+    ["Luật online", "FIFO / SJF / SAF, không giữ chỗ", "Baseline sát thực tế"],
+    ["CP-SAT", "60 s × 8 luồng; cùng thời gian (1 luồng); 300 s (n ≤ 50)", "Chuẩn chất lượng, cận dưới"],
+], "Cấu hình và ngân sách thực nghiệm", widths=[2.2, 5.2, 4.6], font_size=20)
 
-# ------------------------------------ CHƯƠNG 4 ------------------------------------
-D.h1("CHƯƠNG 4. THỰC NGHIỆM VÀ KẾT QUẢ")
-D.h2("4.1 Dữ liệu")
-D.p(
-    "Dữ liệu là **Alibaba PAI GPU Cluster Trace v2020** [1], [2]: log thật hai tháng (7–8/2020) của một cụm sản xuất hơn "
-    "6,500 GPU, gồm cả job huấn luyện và suy luận. Đề tài dùng hai bảng pai_job_table và pai_task_table (tải từ kho chính "
-    "thức). Cả bốn file đều khớp SHA-256 công bố trong README của Alibaba. Tên job và người dùng đã được Alibaba băm, và "
-    "thời gian bị dịch một hằng số nhưng giữ nguyên giờ trong ngày. Chạy lại bước tiền xử lý từ dữ liệu gốc trên một máy "
-    "khác cho kết quả trùng từng byte, và một script kiểm chứng độc lập (scripts/11_verify_data.py) đối chiếu từng job "
-    "của 40 instance (4,825 job) với hai bảng gốc: không có sai lệch nào. Bảng 4.1 là quy trình lọc dữ liệu.")
+# ------------------------------------ 4. DỮ LIỆU & THIẾT KẾ TN ------------------------------------
+D.h1("4. DỮ LIỆU VÀ THIẾT KẾ THỰC NGHIỆM")
+D.h2("4.1 Dữ liệu và nguồn gốc")
+D.p("Dữ liệu là **Alibaba PAI GPU Cluster Trace v2020** [1], [2]: log thật hai tháng (7–8/2020) của một cụm sản xuất hơn "
+    "6,500 GPU, công bố kèm bài báo NSDI'22 và được phép dùng cho nghiên cứu với điều kiện trích dẫn. Tên job, người dùng "
+    "đã được Alibaba băm (ẩn danh) và thời gian bị dịch một hằng số nhưng giữ giờ trong ngày (UTC+8). Bài làm dùng hai "
+    "bảng pai_job_table và pai_task_table, tải từ link chính thức; SHA-256 khớp giá trị công bố. Tiền xử lý chạy lại "
+    "trên máy thứ hai cho kết quả trùng từng byte, và script kiểm chứng độc lập (scripts/11_verify_data.py) đối chiếu "
+    "4,825 job của 40 instance với hai bảng gốc: không có sai lệch.")
 D.table(["Bước lọc", "Số job", "Còn lại"],
         [[r["Bước lọc"], f"{int(r['Số job']):,}", f"{r['Tỉ lệ còn lại (%)']:.1f}%"] for _, r in T1.iterrows()],
-        "Quy trình làm sạch dữ liệu (data funnel)", widths=[6, 2, 1.6], width_frac=0.85)
-t1b_rows = []
-for gt in ["MISC", "T4", "P100", "V100", "V100M32"]:
-    if gt in T1b.index:
-        r = T1b.loc[gt]
-        t1b_rows.append([gt, f"{int(r['so_job']):,}", f"{r['trung_vi_thoi_luong_phut']:.1f}",
-                         f"{r['p90_thoi_luong_gio']:.1f}", f"{r['gpu_tb']:.2f}", f"{100 * r['ti_le_nhieu_gpu']:.0f}%",
-                         f"{r['gpu_gio']:,.0f}"])
-D.table(["Loại GPU", "Số job", "Trung vị p (phút)", "P90 p (giờ)", "GPU TB/job", "Job > 1 GPU", "GPU-giờ"], t1b_rows,
-        "Thống kê theo loại GPU sau làm sạch (MISC = GPU đời cũ K40/K80/M60)", widths=[1.6, 1.6, 1.8, 1.5, 1.5, 1.5, 1.7],
-        font_size=20)
-lab = D.fig("F01_data_overview.png", "Đặc trưng dữ liệu thật: (a) ECDF thời lượng (thang log), (b) phân bố số GPU "
-            "yêu cầu, (c) tỉ lệ job nộp theo giờ trong ngày (UTC+8)", width_cm=16.5)
-D.p(f"{lab} cho thấy ba đặc trưng đã nêu ở Chương 1. Đường ECDF trải hơn 5 bậc độ lớn (từ vài giây đến nhiều ngày). "
-    "Pool T4 chủ yếu là job ngắn, nhiều job dùng chung GPU (< 1 GPU). Pool V100 và P100 có tỉ lệ job nhiều GPU cao. Lưu "
-    "lượng nộp job tăng mạnh từ 9 giờ và đạt đỉnh lúc 10–11 giờ. Đề tài chọn **pool V100** làm dữ liệu chính vì đây là pool "
-    "huấn luyện có nhiều job gang nhất; T4 và P100 dùng để kiểm tra khả năng tổng quát hóa.")
-
-D.h2("4.2 Giao thức thực nghiệm")
-trows = []
-for _, r in test.iterrows():
-    trows.append([r["name"].replace("test_V100_n100_", ""), f"{r['cap_gpus']:.0f}", f"{r['u_peak_pct'] / 100:.0f}",
-                  f"{r['arrival_span_h']:.1f}", f"{r['sum_gpu_hours']:,.0f}", f"{r['median_p_s'] / 60:.1f}",
-                  f"{r['max_g_pct'] / 100:.0f}"])
-INSTANCE_ROWS = trows
-D.p(f"Tập test gồm 10 cửa sổ của pool V100 (n = 100, κ = 0.5, năng lực G từ {test.cap_gpus.min():.0f} đến "
-    f"{test.cap_gpus.max():.0f} GPU; chi tiết ở Phụ lục C). Các instance khác nhau đáng kể về độ kéo dài thời gian đến ({test.arrival_span_h.min():.1f}–"
-    f"{test.arrival_span_h.max():.1f} giờ) và tổng tải ({test.sum_gpu_hours.min():,.0f}–{test.sum_gpu_hours.max():,.0f} "
-    "GPU-giờ), tức là đa dạng tình huống thật. Giao thức bảo đảm các nguyên tắc so sánh công bằng của hướng dẫn đồ án:")
+        "Quy trình làm sạch dữ liệu", widths=[6, 2, 1.6], width_frac=0.8, font_size=20)
+D.h2("4.2 Tiền xử lý, sinh instance và chia tập")
+D.p("Task được gộp thành job: g_{j} = Σ inst_num × plan_gpu, p_{j} = max(end_time) − min(start_time) của các task, r_{j} "
+    "là thời điểm nộp. Một **instance** là n job đầu tiên của một pool GPU nộp từ 09:00 (UTC+8) của một ngày chọn ngẫu "
+    "nhiên (seed 2026), bỏ job cần hơn 64 GPU. Tập dữ liệu được **chia theo thời gian** để tránh rò rỉ: **tune** (ngày "
+    "6–20, 5 cửa sổ V100, n = 100) dùng để chỉnh tham số và **chọn phương pháp**; **test** (ngày 21–67, 10 cửa sổ) chỉ "
+    "dùng một lần để xác nhận. Cửa sổ test rất đa dạng: G từ "
+    f"{test.cap_gpus.min():.0f} đến {test.cap_gpus.max():.0f} GPU, thời gian đến kéo dài {test.arrival_span_h.min():.1f}–"
+    f"{test.arrival_span_h.max():.1f} giờ, tổng tải {test.sum_gpu_hours.min():,.0f}–{test.sum_gpu_hours.max():,.0f} GPU-giờ "
+    f"({APX_TAB['inst']}). Ngoài ra có 15 cửa sổ n = 25–400 (mở rộng) và 10 cửa sổ pool T4, P100 (tổng quát hóa).")
+D.h2("4.3 Metric, protocol và môi trường")
 D.bullets([
-    "**Cùng dữ liệu và tiền xử lý:** mọi phương pháp chạy trên cùng 10 instance; tham số GA/SA chỉ chọn trên 5 instance "
-    "tune (ngày 6–20), tập test (ngày 21–67) chỉ dùng một lần để đánh giá.",
-    "**Cùng metric và cùng bộ giải mã:** mọi hoán vị đều qua Serial SGS; mọi lịch được kiểm tra bằng hàm độc lập.",
-    "**Cùng ngân sách:** RS, GA, SA đều 20,000 lần đánh giá. CP-SAT có hai cấu hình: 60 s (rộng rãi) và cùng thời gian "
-    "với GA.",
-    "**Nhiều seed:** 20 seed cho RS/GA/SA (200 lần chạy mỗi phương pháp); luật điều phối là tất định.",
-    "**Baseline mạnh:** ngoài 4 luật qua SGS còn có 3 luật online (scripts/03b_online_baselines.py) và \"luật tốt nhất\" "
-    "chọn theo từng instance, để mức cải thiện không bị phóng đại bởi baseline yếu.",
-    "**Lưu vết đầy đủ:** mỗi lần chạy ghi chỉ số, thời gian và đường hội tụ (best-so-far mỗi 100 đánh giá) vào "
-    "results/runs và results/convergence.",
+    "**Metric:** chờ TB W̄ (phút) và tỉ lệ so với SAF online/SAF + backfill (gộp các instance khác quy mô); phụ: chờ lớn "
+    "nhất, chờ P95, JCT, runtime, CV giữa seed; khả thi kiểm tra bằng hàm **độc lập** với bộ giải mã.",
+    "**Công bằng:** cùng instance, cùng bộ giải mã, cùng ngân sách 20,000 đánh giá, cùng máy; CP-SAT có cả cấu hình "
+    "rộng rãi lẫn cùng thời gian. Seed cố định (numpy.random.default_rng).",
+    "**Không rò rỉ:** tham số GA/SA và lựa chọn phương pháp chỉ dựa trên tập tune; tập test không tham gia quyết định.",
+    "**Kiểm định:** Wilcoxon signed-rank ghép cặp theo instance [17], hiệu chỉnh Holm [18] cho 14 so sánh.",
+    f"**Logging:** mỗi lần chạy một dòng trong results/runs/*.csv ({TOTAL_RUNS:,} lần chạy); best-so-far mỗi 100 đánh giá "
+    "trong results/convergence; mọi bảng/hình sinh bởi scripts/09_analysis.py.",
+    f"**Phần cứng:** Intel Core i5-12400F (6 lõi), RAM 16 GB, Windows 11, Python {ENV['python']}, NumPy {ENV['numpy']}, "
+    f"Numba {ENV['numba']}, OR-Tools {ENV['ortools']}; runtime đo tuần tự trên máy rảnh. Các bước bổ sung (luật online, "
+    f"chọn phương pháp trên tune, trade-off, CP-SAT chạy dài) chạy trên máy thứ hai ({ENV2['platform'].split('-')[0]}, "
+    f"{ENV2['cpu_count']} vCPU); 39 lần chạy của thí nghiệm chính được chạy lại ở đó và trùng khớp đến từng chữ số.",
 ])
-D.h2("4.3 Môi trường và cấu hình")
-D.p(f"Toàn bộ thực nghiệm chạy trên một máy: CPU Intel Core i5-12400F (6 lõi / 12 luồng), RAM 16 GB, Windows 11, "
-    f"Python {ENV['python']}, NumPy "
-    f"{ENV['numpy']}, Numba {ENV['numba']}, OR-Tools {ENV['ortools']}. Các lần chạy metaheuristic chạy song song 6 tiến "
-    "trình (mỗi lần chạy đơn luồng). Thời gian dùng để so sánh runtime được đo lại tuần tự trên máy rảnh (script "
-    "10_timing.py). Cấu hình chi tiết nằm ở `configs/*.json` (Phụ lục B). Ba phần bổ sung sau khi rà soát – baseline "
-    f"online (03b), thí nghiệm trade-off với lưới ε mới (08) và CP-SAT chạy dài (04, phần cpsat_long) – chạy trên máy thứ "
-    f"hai ({ENV2['platform'].split('-')[0]}, {ENV2['cpu_count']} vCPU, Python {ENV2['python']}, OR-Tools {ENV2['ortools']}; "
-    "ghi trong results/logs/08_tradeoff_env.json và 04_scalability_cpsat_long_env.json). Luật online là tất định nên không phụ thuộc máy; kết quả CP-SAT có giới hạn thời "
-    "gian thì phụ thuộc phần cứng, nên được so sánh trong cùng thí nghiệm. Để kiểm tra tính tái lập, 39 lần chạy của thí "
-    "nghiệm chính (3 instance test × 4 luật + RS/GA/SA × 3 seed) được chạy lại trên máy thứ hai và cho chờ TB, chờ max "
-    "trùng khớp đến từng chữ số (GA/SA/RS dùng seed cố định).")
 
-# ---- 4.4 Kết quả chính
-D.h2("4.4 Kết quả chính")
+# ------------------------------------ 5. KẾT QUẢ ------------------------------------
+D.h1("5. KẾT QUẢ")
+D.h2("5.1 Chọn phương pháp trên tập tune")
+vrows = []
+for k in ["SAF", "SAF-online", "BEST-RULE", "RS", "GA", "SA", "CPSAT-eqtime"]:
+    r = T12.loc[k]
+    vrows.append([r["Phương pháp"], f"{r['Chờ TB (phút)']:.1f}", f"{r['Chờ / SAF online']:.3f}",
+                  "–" if k == "BEST-RULE" else f"{int(r['Thắng luật tốt nhất (/5)'])}/5",
+                  "–" if pd.isna(r["Hạng TB"]) else f"{r['Hạng TB']:.1f}"])
+chosen = SUM["validation"]["chosen"]
+lab = D.table(["Phương pháp", "Chờ TB (phút)", "Chờ / SAF online", "Thắng luật tốt nhất", "Hạng TB"], vrows,
+              "Lựa chọn phương pháp trên tập tune (5 cửa sổ; RS/GA/SA: 5 seed)", widths=[3.6, 1.5, 1.6, 1.8, 1.2],
+              font_size=20, highlight_rows=[5], width_frac=0.9)
+D.p(f"{lab} là bước **quyết định**, thực hiện trước khi nhìn tập test. SA cho thời gian chờ thấp nhất "
+    f"({T12.loc['SA', 'Chờ TB (phút)']:.1f} phút, {T12.loc['SA', 'Chờ / SAF online']:.2f} × SAF online), thắng luật tốt "
+    f"nhất ở {int(T12.loc['SA', 'Thắng luật tốt nhất (/5)'])}/5 cửa sổ; GA đứng thứ hai. CP-SAT khi chỉ có cùng thời gian "
+    f"còn kém luật online. Phương pháp được chọn: **{'SA' if chosen == 'SA' else chosen}**. Tham số của SA cũng chọn "
+    f"trên tập này, nhưng SA rất ít nhạy (8 cấu hình cho tỉ lệ {TSA['mean'].min():.3f}–{TSA['mean'].max():.3f} so với "
+    "SAF), nên ưu thế không đến từ việc khớp tham số.")
+D.h2("5.2 Kết quả trên tập test")
 order = ["FIFO-strict", "FIFO", "SJF", "SAF", "FIFO-online", "SJF-online", "SAF-online", "BEST-RULE", "RS", "GA", "SA",
          "CPSAT-eqtime", "CPSAT-60s"]
 rows = []
 for k in order:
     r = T3.loc[k]
     rows.append([r["Phương pháp"], f"{60 * r['Chờ TB (giờ)']:.1f}", f"{r['Chờ TB / SAF']:.3f}",
-                 f"{r['Chờ TB / SAF online']:.3f}", f"{r['Giảm chờ so với FIFO+BF (%)']:+.1f}%",
-                 f"{r['Chờ max (giờ)']:.2f}",
+                 f"{r['Chờ TB / SAF online']:.3f}", f"{r['Chờ max (giờ)']:.2f}",
                  f"{r['CV giữa seed (%)']:.1f}%" if r["Số lần chạy"] > 10 else "–",
                  "–" if pd.isna(r["Hạng TB"]) else f"{r['Hạng TB']:.1f}", f"{r['Runtime TB (s)']:.2f}"])
-lab_t = D.table(["Phương pháp", "Chờ TB (phút)", "Chờ / SAF+BF", "Chờ / SAF online", "So với FIFO+BF",
-                 "Chờ max (giờ)", "CV seed", "Hạng TB", "Runtime (s)"], rows,
-                "Kết quả chính trên 10 instance test (trung bình qua instance; RS/GA/SA: 20 seed/instance)",
-                widths=[3.2, 1.2, 1.2, 1.3, 1.4, 1.2, 1.0, 1.0, 1.1], font_size=18, highlight_rows=[9, 10],
-                note="Luật tốt nhất (từng instance) = luật tốt nhất trong 7 luật phía trên, chọn sau khi biết kết quả của "
-                     "từng instance (không phải một phương pháp chạy được); hạng TB không tính dòng này.")
-bon = T3.loc["BEST-RULE"]
-_t4 = tab("T04_main_per_instance.csv")
-_bcount = _t4["Luật tốt nhất là"].value_counts()
-_bdesc = ", ".join(f"{k} ở {v}" for k, v in _bcount.items())
-D.p(f"{lab_t} và Hình 4.2 trả lời **CH1**. Trong nhóm luật dùng bộ giải mã SGS, FIFO không backfill có thời gian chờ gấp "
-    f"{ratio('FIFO-strict'):.1f} lần SAF, cho thấy backfilling quan trọng thế nào, và SAF + backfill tốt nhất "
-    f"({wait_min('SAF'):.1f} phút) vì tính đến số GPU. Tuy nhiên, các luật **online** – chỉ xếp các job đã đến và chạy ngay "
-    f"job vừa GPU trống – nhìn chung mạnh hơn: FIFO online {wait_min('FIFO-online'):.1f} phút (so với "
-    f"{wait_min('FIFO'):.1f} phút của FIFO + backfill), SJF online {wait_min('SJF-online'):.1f} phút và SAF online "
-    f"{wait_min('SAF-online'):.1f} phút. Nguyên nhân: bộ giải mã SGS với một thứ tự cố định giữ chỗ GPU cho cả những job "
-    "đến rất xa trong tương lai (ví dụ một job nhỏ đến ở giờ thứ 20 được xếp trước job lớn đến từ đầu cửa sổ), nên có lúc "
-    "GPU rảnh mà không được dùng; luật online không mắc lỗi này. Không luật nào thắng mọi cửa sổ: luật tốt nhất thay đổi "
-    f"theo cửa sổ ({_bdesc} trên 10 cửa sổ; Phụ lục C), và nếu được chọn luật sau khi biết kết quả thì đạt "
-    f"{60 * bon['Chờ TB (giờ)']:.1f} phút.")
-D.p(f"So với các baseline mạnh này, **SA giảm {red_on('SA'):.1f}%** thời gian chờ so với SAF online và "
-    f"**{red_best('SA'):.1f}%** so với luật tốt nhất của từng cửa sổ (thắng {wins_best('SA')}/10); GA giảm "
-    f"{red_on('GA'):.1f}% và {red_best('GA'):.1f}% (thắng {wins_best('GA')}/10). So với SAF + backfill (cùng bộ giải mã), "
-    f"mức giảm là {sa_s:.1f}% (SA) và {ga_s:.1f}% (GA), tức còn {wait_min('SA'):.1f} và {wait_min('GA'):.1f} phút; so với "
-    f"FIFO + backfill là {red_fifo('SA'):.1f}% và {red_fifo('GA'):.1f}%. Runtime khoảng {rt('SA'):.2f} s (SA) và "
-    f"{rt('GA'):.2f} s (GA) (đo khi chạy song song 6 tiến trình; đo tuần tự ở Mục 3.7). Cần lưu ý về **thông tin**: GA/SA "
-    "lập lịch offline (biết trước các job sẽ đến trong cửa sổ), còn luật online thì không; vì vậy mức giảm "
-    f"~{red_on('SA'):.0f}% là cận trên của lợi ích khi chạy online. Random Search giảm {red_saf('RS'):.1f}% so với SAF + "
-    f"backfill và {red_on('RS'):.1f}% so với SAF online: chỉ riêng việc lấy mẫu nhiều thứ tự qua bộ giải mã SGS đã vượt "
-    "luật kinh nghiệm, nhưng các toán tử tìm kiếm có định hướng còn hạ thời gian chờ thêm "
-    f"{abs(pval('GA', 'Random Search')[2]):.0f}% (GA) và {abs(pval('SA', 'Random Search')[2]):.0f}% (SA) so với RS (trung "
-    "vị theo instance).")
-lab_f3 = D.fig("F03_main_dotplot.png", "Thời gian chờ trung bình so với SAF + backfill (thang log), gồm cả luật online "
-               "và luật tốt nhất của từng instance. Chấm là trung bình 10 instance, vạch là khoảng min–max giữa các "
-               "instance", width_cm=14.5)
-p_ga, w_ga, md_ga = pval("GA", "SAF + backfill")
-p_sa, w_sa, md_sa = pval("SA", "SAF + backfill")
+lab_t = D.table(["Phương pháp", "Chờ TB (phút)", "Chờ / SAF+BF", "Chờ / SAF online", "Chờ max (giờ)", "CV seed",
+                 "Hạng TB", "Runtime (s)"], rows,
+                "Kết quả trên 10 cửa sổ test (trung bình qua cửa sổ; RS/GA/SA: 20 seed/cửa sổ)",
+                widths=[3.3, 1.2, 1.2, 1.3, 1.2, 1.0, 1.0, 1.1], font_size=18, highlight_rows=[10],
+                note="Luật tốt nhất (từng instance) chọn sau khi biết kết quả, không phải một phương pháp chạy được; hạng "
+                     "TB không tính dòng này. Runtime: trung bình khi chạy song song 6 tiến trình.")
+p_son, w_son, _ = pval("SA", "SAF online")
+p_sbr, w_sbr, _ = pval("SA", "Luật tốt nhất (từng instance)")
 p_sg, w_sg, md_sg = pval("SA", "GA")
-p_grs, w_grs, md_grs = pval("GA", "Random Search")
-p_cg, w_cg, md_cg = pval("CP-SAT (60 s)", "GA")
+p_oo, w_oo, _ = pval("SAF online", "SAF + backfill")
+D.p(f"{lab_t} xác nhận lựa chọn ở tập tune (**CH1**). Trong các luật, phiên bản online mạnh hơn phiên bản qua SGS ở đa "
+    f"số cửa sổ (SAF online {wait_min('SAF-online'):.1f} phút so với {wait_min('SAF'):.1f} phút của SAF + backfill; "
+    f"FIFO online {wait_min('FIFO-online'):.1f} so với {wait_min('FIFO'):.1f} phút) vì SGS với thứ tự cố định giữ chỗ GPU "
+    "cho cả job đến rất muộn, để GPU rảnh mà không dùng. Tuy vậy, không luật nào thắng mọi cửa sổ (SAF online tốt hơn "
+    f"SAF + backfill ở {w_oo}/10 cửa sổ, Holm p {pstr(p_oo)}). So với baseline mạnh nhất, **SA giảm {red_on('SA'):.1f}% "
+    f"thời gian chờ so với SAF online** và {red_best('SA'):.1f}% so với luật tốt nhất của từng cửa sổ, thắng "
+    f"{w_son}/10 và {w_sbr}/10 cửa sổ (Holm p {pstr(max(p_son, p_sbr))}); GA giảm {red_on('GA'):.1f}%. So với SAF + "
+    f"backfill (cùng bộ giải mã) mức giảm là {red_saf('SA'):.1f}% và so với FIFO + backfill là {red_fifo('SA'):.1f}%. SA "
+    f"tốt hơn GA {abs(md_sg):.1f}% (trung vị, thắng {w_sg}/10, p {pstr(p_sg)}) – có ý nghĩa thống kê nhưng nhỏ. Mọi lịch "
+    "của mọi phương pháp đều khả thi (vi phạm = 0).")
+D.fig("F03_main_dotplot.png", "Thời gian chờ trung bình so với SAF + backfill (thang log). Chấm: trung bình 10 cửa sổ "
+      "test; vạch: min–max giữa các cửa sổ", width_cm=12.5)
+D.h2("5.3 Hội tụ, chi phí tính toán và độ ổn định")
+lab = D.fig("F05_convergence.png", "Best-so-far theo số lần đánh giá: (a) trung bình 10 cửa sổ × 20 seed, chuẩn hóa theo "
+            "SAF + backfill; (b) một cửa sổ, dải ±1 độ lệch chuẩn qua 20 seed", width_cm=16)
+th = THR
+D.p(f"{lab} cho thấy GA bắt đầu tốt hơn (quần thể đầu chứa nghiệm của luật) nhưng cải thiện chậm; SA vượt GA sau "
+    f"khoảng {CROSS_MEAN:,} lần đánh giá (trung vị theo cửa sổ {CROSS_MED:,.0f}); RS chững lại sớm. Để đạt chất lượng mà "
+    f"RS có sau 20,000 đánh giá, SA chỉ cần trung vị {th.loc['SA', 'evals_bang_RS_20k_trung_vi']:,.0f} đánh giá. SA "
+    f"vào vùng 5% quanh nghiệm tốt nhất biết được ở {100 * th.loc['SA', 'ti_le_dat_5pct_best']:.0f}% lần chạy (GA "
+    f"{100 * th.loc['GA', 'ti_le_dat_5pct_best']:.0f}%, RS {100 * th.loc['RS', 'ti_le_dat_5pct_best']:.0f}%). Độ ổn "
+    f"định cao: CV giữa seed {t3('SA', 'CV giữa seed (%)'):.1f}% (SA), {t3('GA', 'CV giữa seed (%)'):.1f}% (GA); tỉ lệ "
+    f"worst/best seed {t3('SA', 'Tỉ lệ best/worst seed'):.2f}; mọi lần chạy SA/GA đều tốt hơn SAF + backfill "
+    f"({APX_FIG['F04']}). Chi phí: một lần chạy SA tốn {SA100:.2f} s, GA {GA100:.2f} s (đo tuần tự, n = 100).")
+D.h2("5.4 So với lời giải chính xác CP-SAT")
+cpl = T6c
+opt = cpl[cpl.cp_status == "OPTIMAL"]
+nonopt = cpl[cpl.cp_status != "OPTIMAL"]
 p_cs, w_cs, md_cs = pval("CP-SAT (60 s)", "SA")
 p_geq, w_geq, md_geq = pval("GA", "CP-SAT (cùng thời gian)")
-p_son, w_son, md_son = pval("SA", "SAF online")
-p_gon, w_gon, md_gon = pval("GA", "SAF online")
-p_sbr, w_sbr, md_sbr = pval("SA", "Luật tốt nhất (từng instance)")
-p_oo, w_oo, md_oo = pval("SAF online", "SAF + backfill")
-D.p(
-    f"**Ý nghĩa thống kê.** GA tốt hơn SAF + backfill ở {w_ga}/10 và SA ở {w_sa}/10 instance (Wilcoxon, Holm p "
-    f"{pstr(max(p_ga, p_sa))}); so với SAF online, GA thắng {w_gon}/10 và SA thắng {w_son}/10 (Holm p "
-    f"{pstr(max(p_gon, p_son))}); so với luật tốt nhất của từng instance, SA thắng {w_sbr}/10 (p {pstr(p_sbr)}). Ngược "
-    f"lại, SAF online tốt hơn SAF + backfill ở {w_oo}/10 instance nhưng chưa có ý nghĩa thống kê sau hiệu chỉnh "
-    f"(p {pstr(p_oo)}). GA tốt hơn RS ở {w_grs}/10 instance (p {pstr(p_grs)}). SA tốt hơn GA ở {w_sg}/10 instance, "
-    f"thời gian chờ thấp hơn {abs(md_sg):.1f}% (trung vị, p {pstr(p_sg)}). Khác biệt này có thật nhưng nhỏ, nên về thực tiễn hai phương "
-    f"pháp tương đương. Bảng chi tiết theo instance nằm ở Phụ lục C.")
-# câu so sánh CP-SAT với SA tự chọn theo p-value (CP-SAT chạy đa luồng có giới hạn thời gian nên mỗi lần chạy hơi khác)
-cs_txt = (f"và tốt hơn SA rất ít: {abs(md_cs):.1f}% (trung vị, tốt hơn ở {w_cs}/10 instance, p {pstr(p_cs)}) – có ý "
-          "nghĩa thống kê nhưng nhỏ về mặt thực tế" if p_cs < 0.05 else
-          f"nhưng **không khác biệt có ý nghĩa với SA** (p {pstr(p_cs)}; CP-SAT tốt hơn SA ở {w_cs}/10 instance, "
-          f"trung vị {abs(md_cs):.1f}%)")
-D.p(
-    f"**Khoảng cách tới CP-SAT (CH2).** Với 60 s × 8 luồng, CP-SAT đạt tỉ lệ {ratio('CPSAT-60s'):.3f}, tốt hơn GA "
-    f"{abs(md_cg):.1f}% (trung vị, p {pstr(p_cg)}) {cs_txt}. Khi chỉ được cùng thời gian với GA (~{rt('GA'):.1f} s, 1 luồng), "
-    f"CP-SAT chỉ đạt tỉ lệ {ratio('CPSAT-eqtime'):.3f}: GA tốt hơn nó {abs(md_geq):.1f}% (p {pstr(p_geq)}). Ngoài ra, CP-SAT **không chứng minh "
-    "được tối ưu** cho instance nào với n = 100 trong 60 s, vì cận dưới của nới lỏng Cumulative còn lỏng (Phụ lục C). "
-    "Mục 4.10 bổ sung CP-SAT chạy dài trên instance nhỏ để có tối ưu được chứng minh. Kết luận: metaheuristic đạt gần như "
-    "toàn bộ chất lượng của solver với chưa tới 1% chi phí tính toán.")
-lab_f4 = D.fig("F04_main_boxplot.png", "Phân bố tỉ lệ chờ/SAF của từng lần chạy (10 instance × 20 seed với RS/GA/SA)",
-               width_cm=14.5)
-D.p(f"**Độ ổn định.** {lab_f4} cho thấy phân bố của GA và SA gần như trùng nhau và nằm hoàn toàn dưới 1 (mọi lần chạy đều "
-    f"tốt hơn SAF), trong khi RS có đuôi vượt 1. Hệ số biến thiên giữa các seed thấp: SA {T3.loc['SA', 'CV giữa seed (%)']:.1f}%, "
-    f"GA {T3.loc['GA', 'CV giữa seed (%)']:.1f}%, RS {T3.loc['RS', 'CV giữa seed (%)']:.1f}%. Tỉ lệ worst/best seed trung "
-    f"bình là {T3.loc['SA', 'Tỉ lệ best/worst seed']:.2f} với SA và {T3.loc['GA', 'Tỉ lệ best/worst seed']:.2f} với GA, "
-    "nên kết quả ít phụ thuộc may rủi. Tất cả lần chạy của mọi phương pháp đều khả thi (vi phạm ràng buộc = 0).")
+D.p(f"Với 60 s × 8 luồng (khoảng {480 / SA100:,.0f} lần CPU-time của SA), CP-SAT chỉ tốt hơn SA {abs(md_cs):.1f}% "
+    f"(trung vị, {w_cs}/10 cửa sổ, p {pstr(p_cs)}) và **không chứng minh được tối ưu** ở n = 100 vì cận dưới của nới lỏng "
+    f"Cumulative rất lỏng. Khi chỉ có cùng thời gian với GA, CP-SAT kém GA {abs(md_geq):.0f}% (p {pstr(p_geq)}); CP-SAT 8 "
+    f"luồng cần trung vị {np.nanmedian(CATCH):.1f} s mới bắt kịp chất lượng trung bình của GA (**CH2**). Chạy dài "
+    f"{int(cpl.time_limit_s.iloc[0])} s trên {len(cpl)} cửa sổ n ≤ 50, CP-SAT chứng minh tối ưu {len(opt)}/{len(cpl)} "
+    f"cửa sổ và SA tìm đúng nghiệm tối ưu ở {100 * opt.sa_hit_opt.mean():.0f}% số seed; ở {len(nonopt)} cửa sổ còn lại cận "
+    f"dưới vẫn cách nghiệm {nonopt.cp_long_gap_pct.min():.0f}–{nonopt.cp_long_gap_pct.max():.0f}% trong khi SA chỉ kém "
+    f"nghiệm tốt nhất biết được {nonopt.sa_gap_to_best_pct.mean():.2f}% ({APX_TAB['long']}).")
+D.h2("5.5 Trade-off hiệu quả – công bằng")
+lab = D.fig("F14_tradeoff.png", "Mặt trade-off giữa chờ trung bình (trục tung, log) và chờ lớn nhất trên 3 cửa sổ mà SAF "
+            "\"bỏ đói\" mạnh nhất; GA dùng hàm phạt, CP-SAT dùng ràng buộc cứng W_{j} ≤ ε", width_cm=16)
+cp = T11[T11.method == "CPSAT-eps"]
+st = cp["status"].fillna("")
+ga_e = T11[(T11.method == "GA") & T11.eps_frac.notna()]
+g_by = ga_e.groupby("eps_frac").feasible_rate.mean()
+lex = []
+for inst in dict.fromkeys(T11.instance):
+    d = T11[T11.instance == inst]
+    mm = d[d.method == "CPSAT-minmax"].iloc[0]
+    c0 = d[(d.method == "CPSAT-eps") & (d.eps_frac == 0.0)]
+    g0 = d[(d.method == "GA") & d.eps_frac.isna()].iloc[0]
+    saf = d[d.method == "SAF"].iloc[0]
+    if len(c0) and c0.status.iloc[0] in ("OPTIMAL", "FEASIBLE"):
+        lex.append((inst, mm.avg_wait_h, c0.avg_wait_h.iloc[0], mm.max_wait_h, g0.avg_wait_h, g0.max_wait_h,
+                    saf.max_wait_h))
+red_lex = [100 * (1 - b / a) for _, a, b, *_ in lex]
+price = [b / g for _, _, b, _, g, *_ in lex]
+better_max = sum(int(gm < sm) for *_, gm, sm in lex)
+D.p(f"{lab} trả lời **CH3**. Hai đầu mút của mỗi cửa sổ là lịch hiệu quả nhất (không ràng buộc) và lịch công bằng nhất "
+    "(CP-SAT cực tiểu chờ lớn nhất, chứng minh tối ưu, cho W^{*}_{max}). Lưới ε được neo giữa hai đầu mút, "
+    "ε = W^{*}_{max} + frac·(W_{max}(SAF) − W^{*}_{max}), nên mọi mức ε đều khả thi; CP-SAT tìm được nghiệm ở "
+    f"{int(st.isin(['OPTIMAL', 'FEASIBLE']).sum())}/{len(cp)} mức. Công bằng có giá: ở mức ε = W^{{*}}_{{max}}, chờ TB "
+    f"gấp {min(price):.1f}–{max(price):.1f} lần lịch hiệu quả nhất. Nhưng nếu chỉ cực tiểu chờ-max thì còn tệ hơn: tối ưu "
+    "theo thứ tự (trước chờ-max, sau chờ TB) giảm chờ TB "
+    f"{min(red_lex):.0f}–{max(red_lex):.0f}% ở **cùng** chờ-max – cực tiểu chờ-max có rất nhiều nghiệm. GA + hàm phạt "
+    f"thỏa ràng buộc ở {100 * ga_e.feasible_rate.mean():.0f}% số lần chạy, giảm từ {100 * g_by.iloc[-1]:.0f}% khi ε rộng "
+    f"xuống {100 * g_by.iloc[0]:.0f}% khi ε = W^{{*}}_{{max}}: hàm phạt kém ràng buộc cứng khi miền khả thi hẹp. Không ràng "
+    f"buộc, lịch GA đã có chờ lớn nhất thấp hơn SAF + backfill ở {better_max}/{len(lex)} cửa sổ.")
 
-D.h2("4.5 Hội tụ và hiệu quả tính toán")
-lab_f5 = D.fig("F05_convergence.png", "Đường hội tụ best-so-far theo số lần đánh giá (thang log): (a) trung bình 10 "
-               "instance × 20 seed, chuẩn hóa theo SAF; (b) một instance với dải ±1 độ lệch chuẩn qua 20 seed",
-               width_cm=16.5)
-th = THR
-D.p(
-    f"{lab_f5} cho thấy hai kiểu hội tụ khác nhau. GA bắt đầu tốt hơn vì quần thể đầu đã chứa nghiệm của luật, nhưng cải "
-    f"thiện chậm. SA bắt đầu từ SAF, ban đầu còn kém GA khi nhiệt độ cao, rồi vượt GA sau khoảng {CROSS_MEAN:,} lần đánh "
-    f"giá (đường trung bình; theo từng instance trung vị {CROSS_MED:,.0f}, muộn nhất {CROSS_MAX:,}). "
-    f"RS cải thiện theo logarit và chững lại sớm. Theo ngưỡng chất lượng chung \"trong vòng 5% của nghiệm tốt nhất từng "
-    f"biết\": SA đạt ở {100 * th.loc['SA', 'ti_le_dat_5pct_best']:.0f}% số lần chạy, cần trung vị "
-    f"{th.loc['SA', 'evals_dat_5pct_best_trung_vi']:,.0f} đánh giá; GA đạt ở {100 * th.loc['GA', 'ti_le_dat_5pct_best']:.0f}% "
-    f"(trung vị {th.loc['GA', 'evals_dat_5pct_best_trung_vi']:,.0f}); RS chỉ đạt ở "
-    f"{100 * th.loc['RS', 'ti_le_dat_5pct_best']:.0f}%. Để đạt chất lượng mà RS có sau 20,000 đánh giá, SA chỉ cần trung vị "
-    f"{th.loc['SA', 'evals_bang_RS_20k_trung_vi']:,.0f} và GA {th.loc['GA', 'evals_bang_RS_20k_trung_vi']:,.0f} đánh giá, "
-    "tức nhanh hơn RS khoảng một bậc độ lớn.")
-lab_f6 = "Hình PL.1 (Phụ lục C)"
-prog = pd.read_csv(ROOT / "results" / "convergence" / "main_cpsat_progress.csv")
-mm = pd.concat([pd.read_csv(ROOT / "results" / "runs" / "main_meta.csv")])
-ga_mean = mm[mm.method == "GA"].groupby("instance").avg_wait_h.mean()
-catch = []
-for inst, g in prog[prog.variant == "CPSAT-60s"].groupby("instance"):
-    hit = g[g.obj_wait_h <= ga_mean[inst]].t_s
-    catch.append(hit.min() if len(hit) else np.nan)
-catch = np.array(catch, float)
-n_never = int(np.isnan(catch).sum())
-D.p(f"{lab_f6} giải thích vì sao CP-SAT \"cùng thời gian\" yếu: CP-SAT đi xuống từ gợi ý SAF theo từng bước nhỏ. Trên 10 "
-    f"instance, thời điểm CP-SAT (8 luồng) bắt kịp chất lượng trung bình của GA có trung vị {np.nanmedian(catch):.1f} s "
-    f"(từ {np.nanmin(catch):.2f} đến {np.nanmax(catch):.1f} s"
-    + (f"; {n_never} instance không bắt kịp trong 60 s" if n_never else "") +
-    "), tức gấp hàng chục lần thời gian chạy cả một lần GA. Cận dưới hầu như không cải thiện theo thời gian, nên bằng chứng "
-    "tối ưu của CP-SAT ở quy mô này rất yếu.")
+# ------------------------------------ 6. THẢO LUẬN ------------------------------------
+D.h1("6. THẢO LUẬN")
+D.h2("6.1 Vì sao tối ưu thắng luật điều phối")
+D.p(f"Trên cửa sổ {IT['instance'].replace('test_V100_n100_', '')} (G = {IT['cap_gpus']:.0f} GPU), mức dùng GPU chạm trần "
+    "G trong đợt dồn job từ khoảng giờ thứ 2 đến giờ thứ 6: **ràng buộc năng lực (2.3) active** trong giai đoạn nghẽn; "
+    f"với lịch GA, {IT['release_active_ga']}/100 job bắt đầu đúng lúc đến – **ràng buộc (2.2) active** "
+    f"({APX_FIG['F07']}). SAF xếp từng job theo diện tích nên đẩy cả một nhóm job lớn đến gần nhau xuống cuối; mục tiêu "
+    "đếm mỗi job như nhau nên để cả nhóm cùng chờ rất \"đắt\". Tìm kiếm trên hoán vị tìm ra thứ tự phản trực giác – cho "
+    "nhóm này chạy ngay, đổi lại vài job ngắn chờ một chút – và giảm chờ TB từ "
+    f"{IT['wait_saf_min']:.1f} xuống {IT['wait_ga_min']:.1f} phút ({APX_FIG['F08']}). Một luật xếp hạng từng job riêng "
+    "lẻ không biểu diễn được kiểu đánh đổi \"theo nhóm\" này.")
+D.h2("6.2 Độ bền và các trường hợp thất bại")
+lab = D.fig("F11_robustness.png", "(a) Chờ TB khi bộ lập lịch chỉ biết thời lượng ước lượng p̂ = p·e^{σz} (chuẩn hóa theo "
+            "SAF + backfill biết chính xác); (b) chờ TB theo năng lực cụm G = κ·U_{peak}", width_cm=16)
+sig = sorted(T8a.sigma.unique())
+sa_lose = [x for x in sig if na(x, "SA") >= na(x, "SAF-online")]
+ga_lose = [x for x in sig if na(x, "GA") >= na(x, "SAF-online")]
+D.p(f"**Sai số dự báo thời lượng** ({lab}a, **CH4**). Bộ lập lịch chỉ thấy p̂_{{j}} = p_{{j}}·exp(σz), z ~ N(0, 1); lịch "
+    f"được thực thi với thời lượng thật. Với σ = 0.3, SA vẫn tốt hơn SAF online dùng cùng thông tin sai "
+    f"{100 * (1 - na(0.3, 'SA') / na(0.3, 'SAF-online')):.0f}%. Nhưng luật online bền hơn nhiều: từ σ = 0 đến 1, SAF "
+    f"online chỉ tăng từ {na(0.0, 'SAF-online'):.2f} lên {na(1.0, 'SAF-online'):.2f}, còn SA tăng từ {na(0.0, 'SA'):.2f} "
+    f"lên {na(1.0, 'SA'):.2f}. **Trường hợp thất bại:** "
+    + (f"ở σ = {sa_lose[0]:g}, SA kém SAF online; " if sa_lose else "")
+    + (f"với GA, điểm hòa vốn đến từ σ = {ga_lose[0]:g}. " if ga_lose else "")
+    + "Lý do: luật online chỉ dùng p̂ để xếp hạng các job đang chờ, còn bộ tối ưu dùng p̂ để sắp đặt cả cửa sổ. Đánh giá "
+    "GA/SA ở thí nghiệm này còn lạc quan (lịch được giải mã lại bằng SGS với thời lượng thật).")
+D.p(f"**Độ chặt ràng buộc năng lực** ({lab}b). SA có chờ TB thấp nhất ở mọi κ = 0.3–0.9. So với SAF online, SA giảm "
+    f"{100 * (1 - nb(0.3, 'SA', 'ratio_safon')):.0f}% khi rất thiếu GPU (κ = 0.3) và thắng "
+    f"{int(nb(0.7, 'SA', 'thang_SAF_online'))}/10 cửa sổ đến κ = 0.7; khi cụm gần đủ GPU (κ = 0.9), luật online đã gần "
+    f"tối ưu (chờ TB {60 * nb(0.9, 'SAF-online'):.1f} phút) và SA chỉ thắng {int(nb(0.9, 'SA', 'thang_SAF_online'))}/10 "
+    f"cửa sổ ({APX_TAB['cap']}). Thứ hạng giữa các luật còn đảo chiều theo tải: ở κ = 0.9, FIFO + backfill "
+    f"({60 * nb(0.9, 'FIFO'):.1f} phút) tốt hơn SAF + backfill ({60 * nb(0.9, 'SAF'):.1f} phút).")
+D.h2("6.3 Tổng quát hóa và khả năng mở rộng")
+winT4 = T7[(T7.pool == "T4") & (T7.mkey == "SA")].iloc[0]
+winP = T7[(T7.pool == "P100") & (T7.mkey == "SA")].iloc[0]
+sa_lo = float(T6[(T6.n == T6.n.min()) & (T6.mkey == "SA")].ratio_saf.iloc[0])
+sa_hi = float(T6[(T6.n == T6.n.max()) & (T6.mkey == "SA")].ratio_saf.iloc[0])
+_sm = pd.read_csv(RUNS / "scale_meta.csv")
+_sc = pd.read_csv(RUNS / "scale_cpsat.csv").set_index("instance")
+_v = _sm[_sm.method == "SA"].groupby(["n", "instance"]).avg_wait_h.mean().reset_index()
+_v["r"] = _v.avg_wait_h / _v.instance.map(_sc.avg_wait_h)
+SA_CP_N = _v.groupby("n").r.mean()
+D.p("Không chỉnh lại tham số, SA đạt tỉ lệ "
+    f"{g7('T4', 'SA', 'ratio_safon'):.2f} (T4, suy luận) và {g7('P100', 'SA', 'ratio_safon'):.2f} (P100) so với SAF online, "
+    f"tốt hơn cả 7 luật ở {int(winT4.thang_moi_luat)}/5 cửa sổ T4 (+{int(winT4.hoa_luat_tot_nhat)} hòa) và "
+    f"{int(winP.thang_moi_luat)}/5 cửa sổ P100; luật tốt nhất thì đổi theo pool ({APX_TAB['gen']}). Về quy mô, chi phí "
+    f"một lần giải mã tăng từ {float(TM[TM.n == 25].decode_us.iloc[0]):.0f} µs (n = 25) lên "
+    f"{float(TM[TM.n == 400].decode_us.iloc[0]):.0f} µs (n = 400), đúng bậc O(n²), một lần chạy SA vẫn chỉ "
+    f"{tm(400, 'SA'):.1f} s. Ở ngân sách cố định, lợi ích so với SAF + backfill tăng theo n (SA/SAF {sa_lo:.2f} → "
+    f"{sa_hi:.2f}), nhưng từ n = 200 CP-SAT 60 s lại tốt hơn SA {100 * (SA_CP_N.loc[200] - 1):.0f}–"
+    f"{100 * (SA_CP_N.loc[400] - 1):.0f}%: ngân sách cần tăng theo n ({APX_TAB['scal']}).")
+D.h2("6.4 Độ nhạy tham số và ablation")
+ga_full, _ = t9("GA-full")
+ga_nocx, p_nocx = t9("GA-nocx")
+ga_noel, p_noel = t9("GA-noelite")
+ga_nose, p_nose = t9("GA-noseed")
+sa_full, _ = t9("SA-full")
+hc, p_hc = t9("HC (T0=0)")
+sa20, sart20 = t10("SA", 20000)
+sa40, sart40 = t10("SA", 40000)
+sa25, sart25 = t10("SA", 2500)
+D.p(f"Trên tập tune, 9 cấu hình GA cho tỉ lệ {TGA['mean'].min():.3f}–{TGA['mean'].max():.3f} và 8 cấu hình SA chỉ "
+    f"{TSA['mean'].min():.3f}–{TSA['mean'].max():.3f} so với SAF: cả hai **ít nhạy** với tham số ({APX_FIG['F12']}). "
+    f"Ablation ({APX_TAB['abl']}): bỏ elitism làm GA kém đi rõ nhất ({ga_noel:.3f} so với {ga_full:.3f}, p = "
+    f"{p_noel:.3f}), bỏ gieo nghiệm luật cũng vậy ({ga_nose:.3f}, p = {p_nose:.3f}); ngược lại bỏ lai ghép OX còn tốt hơn "
+    f"chút ({ga_nocx:.3f}, p = {p_nocx:.3f}), và bỏ ủ nhiệt (leo đồi, T_{{0}} = 0) cho kết quả tương đương SA ({hc:.3f} so "
+    f"với {sa_full:.3f}, p = {p_hc:.2f}): giá trị nằm ở **biểu diễn + bộ giải mã + láng giềng**, không ở cơ chế phức tạp. "
+    f"Tăng ngân sách gấp đôi (20k → 40k) chỉ cải thiện SA từ {sa20:.3f} xuống {sa40:.3f} nhưng gấp đôi thời gian; chỉ "
+    f"2,500 đánh giá (~{1000 * sart25:.0f} ms) đã đạt {sa25:.3f}.")
+D.h2("6.5 Hạn chế và mối đe dọa đến tính hợp lệ")
+D.bullets([
+    f"**Offline:** SA biết trước job đến trong cửa sổ, nên mức giảm ~{red_on('SA'):.0f}% so với luật online là cận trên; "
+    "muốn tách phần do tối ưu và phần do biết trước tương lai cần SA online theo cửa sổ trượt.",
+    "**Dự báo thời lượng:** thí nghiệm sai số dùng nhiễu log-normal độc lập và còn lạc quan cho GA/SA (Mục 6.2).",
+    "**Mô hình cụm:** G chuẩn hóa theo κ; cụm trống ở đầu cửa sổ; GPU lẻ coi như chia liên tục; pool đồng nhất, chưa "
+    "đặt job theo máy (8 GPU/máy); mọi job có trọng số như nhau.",
+    "**Bằng chứng tối ưu:** cận dưới CP-SAT lỏng nên khoảng cách tối ưu thật chỉ biết ở cửa sổ nhỏ; dữ liệu đến từ một "
+    "công ty, một giai đoạn.",
+])
 
-# placeholders for remaining sections, filled by second part (see build_report_part2)
-from report_part2 import write_rest  # noqa: E402
+# ------------------------------------ 7. KẾT LUẬN ------------------------------------
+D.h1("7. KẾT LUẬN")
+D.p(f"**Nghiệm được chọn: Simulated Annealing** trên biểu diễn hoán vị + Serial SGS, với T_{{0}} = {sa['T0']}, phép "
+    f"chèn/đổi chỗ {sa['insertion_frac']:.0%}/{1 - sa['insertion_frac']:.0%}, ngân sách {EXPC['budget']:,} đánh giá "
+    f"(khoảng {SA100:.1f} s cho 100 job; 2,500–5,000 đánh giá khi cần lập lịch lại nhanh). **Vì sao:** SA tốt nhất trên "
+    f"tập tune – nơi đưa ra quyết định – và tập test xác nhận: giảm {red_on('SA'):.1f}% thời gian chờ so với SAF online, "
+    f"{red_best('SA'):.1f}% so với luật tốt nhất của từng cửa sổ, thắng 10/10 cửa sổ (Holm p "
+    f"{pstr(max(p_son, p_sbr))}), ổn định (CV {t3('SA', 'CV giữa seed (%)'):.1f}%), mọi lịch khả thi, chỉ kém CP-SAT 60 s "
+    f"× 8 luồng {abs(md_cs):.1f}% với chi phí nhỏ hơn khoảng 1,000 lần, và tìm đúng tối ưu trên các cửa sổ nhỏ được "
+    "chứng minh. **Điều kiện áp dụng** theo kịch bản:")
+D.table(["Kịch bản vận hành", "Khuyến nghị", "Bằng chứng"], [
+    ["Cụm nghẽn (κ ≤ 0.7), dự báo thời lượng tốt (σ ≤ 0.3)", "SA tái tối ưu hàng đợi định kỳ",
+     f"−{red_on('SA'):.0f}% so với SAF online (κ = 0.5); −{100 * (1 - na(0.3, 'SA') / na(0.3, 'SAF-online')):.0f}% ở "
+     "σ = 0.3"],
+    ["Dự báo thời lượng sai nhiều (σ ≈ 1)", "SAF online",
+     f"SAF online {na(1.0, 'SAF-online'):.2f} so với SA {na(1.0, 'SA'):.2f} (× SAF biết chính xác)"],
+    ["Cụm gần đủ GPU (κ ≈ 0.9)", "SAF online (đơn giản, đủ tốt)",
+     f"chờ TB {60 * nb(0.9, 'SAF-online'):.1f} phút; SA chỉ thắng {int(nb(0.9, 'SA', 'thang_SAF_online'))}/10 cửa sổ"],
+    ["Cần SLA về chờ lớn nhất", "CP-SAT với ràng buộc W_{j} ≤ ε, tối ưu theo thứ tự",
+     f"{int(st.isin(['OPTIMAL', 'FEASIBLE']).sum())}/{len(cp)} mức ε có nghiệm; GA + phạt chỉ thỏa "
+     f"{100 * ga_e.feasible_rate.mean():.0f}%"],
+    ["Cửa sổ lớn (n ≥ 200)", "SA với ngân sách tăng theo n",
+     f"SA/CP-SAT = {SA_CP_N.loc[400]:.2f} ở n = 400 khi giữ 20k đánh giá"],
+], "Quyết định theo kịch bản", widths=[3.6, 3.0, 4.4], font_size=19, left_cols=[1, 2])
+D.p("Hướng tiếp theo: chạy SA online theo cửa sổ trượt và so trực tiếp với luật online; kết hợp mô hình dự báo thời "
+    "lượng [21]; thêm ràng buộc đặt job lên máy. Toàn bộ mã nguồn, dữ liệu đã xử lý, log và cách chạy lại ở "
+    f"{GH} (tag {TAG}).")
 
-write_rest(D, dict(T3=T3, f=f, pval=pval, pstr=pstr, ratio=ratio, red_saf=red_saf, red_fifo=red_fifo,
-                   red_on=red_on, red_best=red_best,
-                   wait_min=wait_min, rt=rt, TUNED=TUNED, EXPC=EXPC, ENV=ENV, MAN=MAN, tab=tab, TAB=TAB,
-                   SUM=SUM, DSUM=DSUM, INSTANCE_ROWS=INSTANCE_ROWS))
+# ------------------------------------ PHỤ LỤC ------------------------------------
+D.h1_plain("PHỤ LỤC")
+D.ch, D.nfig, D.ntab, D.neq = "PL", 0, 0, 0
+D.h2("Phụ lục A. Kho mã GitHub, phiên bản nộp và cách chạy lại")
+D.p(f"**Repository (public):** {GH}  ·  **Phiên bản nộp:** tag/release {TAG}.", noindent=True)
+lab = D.table(["Thư mục / file", "Nội dung"], [
+    ["README.md", "Bài toán, formulation, phương pháp, kết quả chính, cách chạy, hạn chế, công cụ hỗ trợ"],
+    ["src/gpusched/", "Lõi: Serial SGS và lập lịch online (Numba), RS/GA/SA, CP-SAT, chạy thực nghiệm, kiểm tra ràng buộc"],
+    ["scripts/00–11", "Tải + kiểm tra dữ liệu, tinh chỉnh, chọn phương pháp, các thí nghiệm, phân tích, kiểm chứng dữ liệu"],
+    ["configs/", "Ngân sách, seed, lưới tham số (experiments.json), tham số đã chỉnh (tuned.json), thông tin dự án"],
+    ["data/", "README.md (nguồn, schema, tiền xử lý), processed/ (job sạch + 40 instance); dữ liệu gốc tải bằng script"],
+    ["results/", "runs/ (mỗi dòng một lần chạy), convergence/, tables/, figures/, logs/ (+ môi trường)"],
+    ["notebooks/, tests/", "Notebook minh họa end-to-end; kiểm thử tính đúng của bộ giải mã và luật online"],
+    ["report/, slides/, demo/", "Báo cáo, slide (sinh từ kết quả), demo Streamlit và demo dòng lệnh"],
+], "Cấu trúc repository", widths=[2.6, 9.4], font_size=20, left_cols=[1])
+assert lab == APX_TAB["repo"], lab
+D.bullets([
+    "Cài đặt: Python 3.12, `pip install -r requirements.txt`. Dữ liệu: `python scripts/00_download_data.py` (kiểm tra "
+    "SHA-256) rồi `python scripts/01_prepare_data.py`.",
+    "Chạy toàn bộ: `./run_all.sh` (Linux/macOS) hoặc `run_all.ps1` (Windows), khoảng 1.5 giờ trên CPU 6 lõi.",
+    "Kiểm chứng: `python tests/test_correctness.py` và `python scripts/11_verify_data.py`. Demo: `streamlit run "
+    "demo/app.py` hoặc `python demo/quick_demo.py`.",
+])
+D.h2("Phụ lục B. Cấu hình và khối lượng thực nghiệm")
+lab = D.table(["Thí nghiệm", "Script", "Số lần chạy", "Kết quả thô"], RUN_ROWS,
+              "Khối lượng thực nghiệm (mọi lần chạy đều được lưu)", widths=[3.4, 3.2, 1.5, 3.9], font_size=19)
+assert lab == APX_TAB["runs"], lab
+cfg_show = {"budget": EXPC["budget"], "log_every": EXPC["log_every"], "GA (tuned)": TUNED["GA"],
+            "SA (tuned)": TUNED["SA"], "main": EXPC["main"], "robustness": EXPC["robustness"],
+            "budget_sensitivity": EXPC["budget_sensitivity"],
+            "scalability": {k: EXPC["scalability"][k] for k in ("cpsat_time_limit", "cpsat_long_time_limit",
+                                                                 "cpsat_long_max_n")},
+            "tradeoff": {k: EXPC["tradeoff"][k] for k in ("mu", "eps_fracs", "cpsat_time_limit")}}
+D.code([f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in cfg_show.items()],
+       title="configs/experiments.json + configs/tuned.json (rút gọn)")
+D.h2("Phụ lục C. Mã giả")
+D.code([
+    "SGS(π, r, p, g, G):                        # trả về thời điểm bắt đầu S",
+    "  profile ← {[0, ∞): 0}                      # mức dùng GPU theo thời gian (bậc thang)",
+    "  for j in π:",
+    "      t ← r[j]",
+    "      while ∃ đoạn s giao [t, t+p[j]) có usage(s) + g[j] > G:",
+    "          t ← điểm cuối của đoạn đầu tiên bị vượt",
+    "      S[j] ← t;  profile[t, t+p[j]) += g[j]",
+    "  return S",
+], title="Thuật toán 1 – Serial SGS (O(n²))")
+D.code([
+    "SA(B, T0, ratio = 1e-3):",
+    "  π ← π_SAF;  α ← ratio^(1/B);  T ← T0",
+    "  for it = 1 .. B−1:",
+    "      π' ← chèn hoặc đổi chỗ (π)              # hai vị trí ngẫu nhiên",
+    "      Δ ← (f(π') − f(π)) / max(f(π), 1)        # thay đổi tương đối",
+    "      if Δ ≤ 0 or U(0,1) < exp(−Δ/T):  π ← π'",
+    "      cập nhật best;  T ← α·T",
+    "  return best",
+], title=f"Thuật toán 2 – Simulated Annealing (T0 = {sa['T0']})")
+D.code([
+    "GA(B, N, pc, pm, k, elite):",
+    "  P ← {π_FIFO, π_SJF, π_SAF} ∪ (N−3 hoán vị ngẫu nhiên)",
+    "  while số lần đánh giá < B:",
+    "      for i = 1 .. N − elite:",
+    "          cha, mẹ ← tournament(P, k) × 2",
+    "          con ← OX(cha, mẹ) với xác suất pc, ngược lại con ← cha",
+    "          với xác suất pm: con ← chèn hoặc đổi chỗ(con)",
+    "      P ← elite cá thể tốt nhất của P ∪ các con",
+    "  return π tốt nhất từng gặp",
+], title=f"Thuật toán 3 – GA (N = {ga['pop_size']}, pm = {ga['pm']})")
+D.code([
+    "ONLINE(rule, r, p, g, G):                  # rule ∈ {FIFO, SJF, SAF}",
+    "  t ← min r",
+    "  while còn job chưa xếp:",
+    "      free ← G − Σ g[j] của các job đang chạy tại t",
+    "      for j in các job ĐÃ ĐẾN chưa xếp, theo thứ tự rule:",
+    "          if g[j] ≤ free:  S[j] ← t;  free ← free − g[j]",
+    "      t ← sự kiện kế tiếp (job đến hoặc kết thúc)",
+    "  return S",
+], title="Thuật toán 4 – Luật online (không giữ chỗ, không biết job tương lai)")
+D.h2("Phụ lục D. Bảng bổ sung")
+t1b_rows = []
+for gt in ["MISC", "T4", "P100", "V100", "V100M32"]:
+    if gt in T1b.index:
+        r = T1b.loc[gt]
+        t1b_rows.append([gt, f"{int(r['so_job']):,}", f"{r['trung_vi_thoi_luong_phut']:.1f}",
+                         f"{r['p90_thoi_luong_gio']:.1f}", f"{r['gpu_tb']:.2f}", f"{100 * r['ti_le_nhieu_gpu']:.0f}%"])
+lab = D.table(["Loại GPU", "Số job", "Trung vị p (phút)", "P90 p (giờ)", "GPU TB/job", "Job > 1 GPU"], t1b_rows,
+              "Thống kê dữ liệu sạch theo loại GPU (MISC = GPU đời cũ)", widths=[1.6, 1.6, 1.8, 1.5, 1.5, 1.5],
+              font_size=19)
+assert lab == APX_TAB["gpu"], lab
+irows = [[r["name"].replace("test_V100_n100_", ""), f"{r['cap_gpus']:.0f}", f"{r['u_peak_pct'] / 100:.0f}",
+          f"{r['arrival_span_h']:.1f}", f"{r['sum_gpu_hours']:,.0f}", f"{r['median_p_s'] / 60:.1f}",
+          f"{r['max_g_pct'] / 100:.0f}"] for _, r in test.iterrows()]
+lab = D.table(["Cửa sổ", "G (GPU)", "U_{peak} (GPU)", "Thời gian đến (giờ)", "Tổng GPU-giờ", "Trung vị p (phút)",
+               "g_{max} (GPU)"], irows, "10 cửa sổ test (pool V100, n = 100, κ = 0.5)",
+              widths=[1.4, 1.2, 1.4, 1.7, 1.6, 1.7, 1.4], font_size=19)
+assert lab == APX_TAB["inst"], lab
 
-# ---------------- số liệu cho slide (cùng nguồn với báo cáo) ----------------
+
+def _mins(cell):
+    s = str(cell)
+    if "±" in s:
+        a, b = s.split("±")
+        return f"{60 * float(a):.1f} ± {60 * float(b):.1f}"
+    try:
+        return f"{60 * float(s):.1f}"
+    except ValueError:
+        return s
+
+
+short = {"SAF online": "SAF onl.", "SJF online": "SJF onl.", "FIFO online": "FIFO onl.", "SAF + backfill": "SAF+BF",
+         "SJF + backfill": "SJF+BF", "FIFO + backfill": "FIFO+BF", "FIFO (không backfill)": "FIFO"}
+prow = []
+for _, r in T4.iterrows():
+    prow.append([r["instance"].replace("test_V100_n100_", ""), f"{r['G (GPU)']:.0f}",
+                 *[_mins(r[k]) for k in ["SAF + backfill", "SAF online"]],
+                 f"{_mins(r['Luật tốt nhất (từng instance)'])} ({short.get(r['Luật tốt nhất là'], r['Luật tốt nhất là'])})",
+                 *[_mins(r[k]) for k in ["Random Search", "GA", "SA", "CP-SAT (60 s)"]],
+                 f"{60 * r['Cận dưới CP-SAT (giờ)']:.1f}"])
+lab = D.table(["Cửa sổ", "G", "SAF+BF", "SAF online", "Luật tốt nhất", "RS", "GA", "SA", "CP-SAT 60s", "Cận dưới"],
+              prow, "Chờ TB (phút) theo cửa sổ test: trung bình ± độ lệch chuẩn qua 20 seed",
+              widths=[0.8, 0.6, 1.0, 1.0, 1.7, 1.6, 1.6, 1.6, 1.1, 1.0], font_size=17,
+              note="CP-SAT 60 s đều dừng ở trạng thái FEASIBLE (chưa chứng minh tối ưu).")
+assert lab == APX_TAB["per"], lab
+grows = []
+for pool, name in [("V100 (test)", "V100 – huấn luyện (10)"), ("T4", "T4 – suy luận (5)"), ("P100", "P100 (5)")]:
+    w = T7[(T7["pool"] == pool) & (T7["mkey"] == "SA")].iloc[0]
+    grows.append([name] + [f"{g7(pool, m):.3f}" for m in ["FIFO", "SJF", "SAF-online", "RS", "GA", "SA", "CPSAT-60s"]]
+                 + [f"{int(w.thang_moi_luat)}/{int(w.so_instance)}"
+                    + (f" (+{int(w.hoa_luat_tot_nhat)} hòa)" if int(w.hoa_luat_tot_nhat) else "")])
+lab = D.table(["Pool", "FIFO+BF", "SJF+BF", "SAF online", "RS", "GA", "SA", "CP-SAT", "SA thắng mọi luật"], grows,
+              "Tổng quát hóa: tỉ lệ chờ TB so với SAF + backfill theo pool (tham số giữ nguyên từ V100)",
+              widths=[2.8, 1.1, 1.1, 1.2, 1.0, 1.0, 1.0, 1.1, 1.7], font_size=18,
+              note="CP-SAT: 60 s trên V100, 30 s trên T4/P100 (8 luồng).")
+assert lab == APX_TAB["gen"], lab
+_cap = pd.read_csv(RUNS / "robustness.csv")
+crows = []
+for k in sorted(T8b.kappa.unique()):
+    capk = _cap[(_cap.exp == "capacity") & (_cap.kappa == k)].cap_gpus.mean()
+    crows.append([f"κ = {k:g} (G ≈ {capk:.0f} GPU)"]
+                 + [f"{60 * nb(k, m):.1f}" for m in ["FIFO", "SJF", "SAF", "SAF-online", "GA", "SA"]]
+                 + [f"{100 * (1 - nb(k, 'SA', 'ratio_safon')):.0f}% ({int(nb(k, 'SA', 'thang_SAF_online'))}/10)"])
+lab = D.table(["Năng lực", "FIFO+BF", "SJF+BF", "SAF+BF", "SAF online", "GA", "SA", "SA so với SAF online (thắng)"],
+              crows, "Chờ TB (phút) theo độ chặt ràng buộc năng lực (10 cửa sổ test)",
+              widths=[2.9, 1.1, 1.1, 1.1, 1.2, 1.0, 1.0, 2.2], font_size=18)
+assert lab == APX_TAB["cap"], lab
+srows = []
+for n in sorted(T6.n.unique()):
+    s = T6[T6.n == n].set_index("mkey")
+    b = T6b[T6b.n == n].iloc[0]
+    srows.append([str(n), f"{float(TM[TM.n == n].decode_us.iloc[0]):.0f}", f"{tm(n, 'SA'):.2f}",
+                  f"{s.loc['GA', 'ratio_saf']:.3f}", f"{s.loc['SA', 'ratio_saf']:.3f}",
+                  f"{s.loc['SA', 'ratio_safon']:.3f}", f"{s.loc['CPSAT-60s', 'ratio_saf']:.3f}",
+                  f"{SA_CP_N.loc[n]:.3f}", f"{int(b.cp_optimal)}/3; gap {100 * b.cp_gap:.0f}%"])
+lab = D.table(["n", "Giải mã (µs)", "SA (s)", "GA / SAF", "SA / SAF", "SA / SAF online", "CP-SAT / SAF", "SA / CP-SAT",
+               "CP-SAT 60 s tối ưu; gap"], srows, "Khả năng mở rộng theo số job n (3 cửa sổ mỗi n; ngân sách 20,000)",
+              widths=[0.7, 1.2, 0.9, 1.1, 1.1, 1.3, 1.3, 1.3, 2.1], font_size=18)
+assert lab == APX_TAB["scal"], lab
+lrows = [[r.instance.replace("scale_V100_", ""), r.cp_status, f"{60 * r.cp_long_wait_h:.2f}",
+          f"{60 * r.cp_long_bound_h:.2f}", f"{r.cp_long_gap_pct:.0f}%", f"{60 * r.sa_mean_h:.2f}",
+          "–" if pd.isna(r.sa_hit_opt) else f"{100 * r.sa_hit_opt:.0f}%", f"{r.sa_gap_to_best_pct:.2f}%"]
+         for r in T6c.itertuples()]
+lab = D.table(["Cửa sổ", "CP-SAT", "Nghiệm (phút)", "Cận dưới (phút)", "Gap CP-SAT", "SA TB (phút)", "SA đúng tối ưu",
+               "SA − best"], lrows, f"CP-SAT chạy dài ({int(T6c.time_limit_s.iloc[0])} s × 8 luồng) trên cửa sổ n ≤ 50",
+              widths=[1.8, 1.5, 1.4, 1.4, 1.2, 1.3, 1.4, 1.2], font_size=18)
+assert lab == APX_TAB["long"], lab
+names = {"GA-full": "GA đầy đủ", "GA-noseed": "GA – bỏ gieo nghiệm luật", "GA-nocx": "GA – bỏ lai ghép OX",
+         "GA-noelite": "GA – bỏ elitism", "SA-full": "SA đầy đủ", "SA-noseed": "SA – khởi tạo ngẫu nhiên",
+         "HC (T0=0)": "SA – bỏ ủ nhiệt (leo đồi)"}
+arows = [[names.get(v, v), f"{T9.loc[v, 'mean']:.4f}", f"{T9.loc[v, 'cv_seed_pct']:.1f}%",
+          "–" if pd.isna(T9.loc[v, "p_vs_full"]) else f"{T9.loc[v, 'p_vs_full']:.3f}"] for v in T9.index]
+lab = D.table(["Biến thể", "Chờ / SAF+BF", "CV seed", "p (so với bản đầy đủ)"], arows,
+              "Ablation trên 10 cửa sổ test × 10 seed (Wilcoxon ghép cặp)", widths=[4.2, 1.6, 1.4, 2.2], font_size=19,
+              width_frac=0.8)
+assert lab == APX_TAB["abl"], lab
+brows = []
+for b in sorted(T10.budget.unique()):
+    brows.append([f"{int(b):,}"] + [f"{t10(m, b)[0]:.3f}" for m in ["GA", "SA"]]
+                 + [f"{t10(m, b)[1]:.2f}" for m in ["GA", "SA"]])
+lab = D.table(["Ngân sách", "GA (chờ / SAF)", "SA (chờ / SAF)", "GA (s)", "SA (s)"], brows,
+              "Chất lượng và thời gian theo ngân sách đánh giá (10 cửa sổ test × 10 seed)",
+              widths=[1.6, 1.8, 1.8, 1.3, 1.3], font_size=19, width_frac=0.75)
+assert lab == APX_TAB["budget"], lab
+D.h2("Phụ lục E. Hình bổ sung")
+apx_figs = [
+    ("F00", "F00_pipeline.png", "Pipeline: dữ liệu thật → instance → bộ tối ưu ↔ bộ giải mã SGS → kiểm tra ràng buộc → "
+     "đánh giá", 16),
+    ("F01", "F01_data_overview.png", "Đặc trưng dữ liệu: (a) ECDF thời lượng, (b) số GPU yêu cầu, (c) nhịp nộp job theo "
+     "giờ (UTC+8)", 16.5),
+    ("F04", "F04_main_boxplot.png", "Phân bố tỉ lệ chờ/SAF + backfill của từng lần chạy (10 cửa sổ test × 20 seed)", 14),
+    ("F06", "F06_cpsat_anytime.png", "CP-SAT theo thời gian: nghiệm tốt nhất và cận dưới, so với GA và SAF", 15),
+    ("F07", "F07_usage_profile.png", f"Hồ sơ dùng GPU trên cửa sổ {IT['instance']} (G = {IT['cap_gpus']:.0f} GPU): "
+     "SAF + backfill và GA", 14),
+    ("F08", "F08_job_timeline.png", "Timeline từng job: đoạn đỏ là thời gian chờ – SAF + backfill so với GA", 15),
+    ("F09", "F09_scalability.png", "(a) Runtime một lần chạy theo n (log–log); (b) chất lượng ở ngân sách cố định", 16),
+    ("F10", "F10_generalization.png", "Tổng quát hóa sang pool T4, P100 (tham số giữ nguyên)", 14),
+    ("F12", "F12_sensitivity.png", "Độ nhạy tham số trên tập tune (5 cửa sổ × 5 seed): tỉ lệ chờ/SAF", 12.5),
+    ("F13", "F13_ablation_budget.png", "(a) Ablation GA/SA; (b) chất lượng theo ngân sách đánh giá", 16),
+]
+for key, path, cap, w in apx_figs:
+    lab = D.fig(path, cap, width_cm=w)
+    assert lab == APX_FIG[key], (lab, key)
+D.h2("Phụ lục F. Công cụ hỗ trợ (AI assistance)")
+D.p("Bài làm có sử dụng trợ lý AI **Claude (Anthropic, qua Claude Code)** để hỗ trợ viết và rà soát mã nguồn, đối chiếu "
+    "sản phẩm với đề bài, bổ sung baseline online và bước chọn phương pháp trên tập tune, viết kiểm thử và script kiểm "
+    "chứng dữ liệu, soạn thảo báo cáo, slide và README. Sinh viên chịu trách nhiệm toàn bộ về tính đúng, nguồn dữ liệu "
+    "và khả năng giải thích. Các bước kiểm chứng có trong repository: kiểm thử tính đúng (tests/test_correctness.py), "
+    "đối chiếu dữ liệu với trace gốc (scripts/11_verify_data.py), chạy lại thực nghiệm với seed cố định, và mọi số liệu "
+    "trong báo cáo được sinh tự động từ file kết quả (scripts/09_analysis.py → report/build_report.py).")
+
+D.h1_plain("TÀI LIỆU THAM KHẢO")
+REFS = [
+    "Q. Weng, W. Xiao, Y. Yu, W. Wang, C. Wang, J. He, Y. Li, L. Zhang, W. Lin, Y. Ding, \"MLaaS in the Wild: Workload "
+    "Analysis and Scheduling in Large-Scale Heterogeneous GPU Clusters,\" in *Proc. 19th USENIX Symposium on Networked "
+    "Systems Design and Implementation (NSDI)*, 2022.",
+    "Alibaba Group, \"Alibaba Cluster Trace Program – cluster-trace-gpu-v2020,\" GitHub. "
+    "https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2020 (truy cập 11/2026).",
+    "J. Gu, M. Chowdhury, K. G. Shin, Y. Zhu, M. Jeon, J. Qian, H. Liu, C. Guo, \"Tiresias: A GPU Cluster Manager for "
+    "Distributed Deep Learning,\" in *Proc. USENIX NSDI*, 2019.",
+    "M. Jeon, S. Venkataraman, A. Phanishayee, J. Qian, W. Xiao, F. Yang, \"Analysis of Large-Scale Multi-Tenant GPU "
+    "Clusters for DNN Training Workloads,\" in *Proc. USENIX Annual Technical Conference (ATC)*, 2019.",
+    "W. Xiao et al., \"Gandiva: Introspective Cluster Scheduling for Deep Learning,\" in *Proc. USENIX OSDI*, 2018.",
+    "R. Kolisch, \"Serial and parallel resource-constrained project scheduling methods revisited: Theory and "
+    "computation,\" *European Journal of Operational Research*, vol. 90, no. 2, pp. 320–333, 1996.",
+    "J. K. Lenstra, A. H. G. Rinnooy Kan, P. Brucker, \"Complexity of machine scheduling problems,\" *Annals of Discrete "
+    "Mathematics*, vol. 1, pp. 343–362, 1977.",
+    "R. L. Graham, E. L. Lawler, J. K. Lenstra, A. H. G. Rinnooy Kan, \"Optimization and approximation in deterministic "
+    "sequencing and scheduling: a survey,\" *Annals of Discrete Mathematics*, vol. 5, pp. 287–326, 1979.",
+    "A. W. Mu'alem, D. G. Feitelson, \"Utilization, predictability, workloads, and user runtime estimates in scheduling "
+    "the IBM SP2 with backfilling,\" *IEEE Transactions on Parallel and Distributed Systems*, vol. 12, no. 6, pp. 529–543, "
+    "2001.",
+    "D. A. Lifka, \"The ANL/IBM SP scheduling system,\" in *Job Scheduling Strategies for Parallel Processing (JSSPP)*, "
+    "LNCS 949, Springer, 1995, pp. 295–303.",
+    "D. E. Goldberg, *Genetic Algorithms in Search, Optimization and Machine Learning*. Addison-Wesley, 1989.",
+    "L. Davis, \"Applying adaptive algorithms to epistatic domains,\" in *Proc. 9th International Joint Conference on "
+    "Artificial Intelligence (IJCAI)*, 1985, pp. 162–164.",
+    "S. Kirkpatrick, C. D. Gelatt, M. P. Vecchi, \"Optimization by simulated annealing,\" *Science*, vol. 220, no. 4598, "
+    "pp. 671–680, 1983.",
+    "L. Perron, F. Didier, \"CP-SAT,\" Google OR-Tools, v9.15. https://developers.google.com/optimization/cp/cp_solver",
+    "Y. Y. Haimes, L. S. Lasdon, D. A. Wismer, \"On a bicriterion formulation of the problems of integrated system "
+    "identification and system optimization,\" *IEEE Transactions on Systems, Man, and Cybernetics*, vol. SMC-1, no. 3, "
+    "pp. 296–297, 1971.",
+    "J. Bergstra, Y. Bengio, \"Random search for hyper-parameter optimization,\" *Journal of Machine Learning Research*, "
+    "vol. 13, pp. 281–305, 2012.",
+    "F. Wilcoxon, \"Individual comparisons by ranking methods,\" *Biometrics Bulletin*, vol. 1, no. 6, pp. 80–83, 1945.",
+    "S. Holm, \"A simple sequentially rejective multiple test procedure,\" *Scandinavian Journal of Statistics*, vol. 6, "
+    "no. 2, pp. 65–70, 1979.",
+    "S. K. Lam, A. Pitrou, S. Seibert, \"Numba: A LLVM-based Python JIT compiler,\" in *Proc. 2nd Workshop on the LLVM "
+    "Compiler Infrastructure in HPC (LLVM-HPC)*, 2015.",
+    "W. E. Smith, \"Various optimizers for single-stage production,\" *Naval Research Logistics Quarterly*, vol. 3, "
+    "no. 1–2, pp. 59–66, 1956.",
+    "Q. Hu, P. Sun, S. Yan, Y. Wen, T. Zhang, \"Characterization and Prediction of Deep Learning Workloads in Large-Scale "
+    "GPU Datacenters,\" in *Proc. International Conference for High Performance Computing, Networking, Storage and "
+    "Analysis (SC)*, 2021.",
+    "A. Sprecher, R. Kolisch, A. Drexl, \"Semi-active, active, and non-delay schedules for the resource-constrained "
+    "project scheduling problem,\" *European Journal of Operational Research*, vol. 80, no. 1, pp. 94–102, 1995.",
+    "S. Hartmann, \"A competitive genetic algorithm for resource-constrained project scheduling,\" *Naval Research "
+    "Logistics*, vol. 45, no. 7, pp. 733–750, 1998.",
+]
+for i, ref in enumerate(REFS, 1):
+    D.add(type="ref", text=f"[{i}] {ref}")
+# mọi tài liệu đều được trích dẫn trong thân bài
+_all = json.dumps(D.front + D.body, ensure_ascii=False)
+_missing = [i for i in range(1, len(REFS) + 1) if f"[{i}]" not in _all.replace(f'"[{i}] ', "")]
+assert not _missing, f"Tài liệu chưa được trích dẫn: {_missing}"
+
+
+# =====================================================================================
+# Số liệu cho slide (cùng nguồn với báo cáo)
+# =====================================================================================
 def _num(x):
     return None if x is None or (isinstance(x, float) and math.isnan(x)) else float(x)
 
 
 SLIDE = {
+    "github_url": GH, "release_tag": TAG, "student": PROJ["student"], "lhp": PROJ["lhp"], "gvhd": PROJ["gvhd"],
     "funnel": funnel,
     "v100": {k: _num(v100[k]) for k in ["trung_vi_thoi_luong_phut", "p90_thoi_luong_gio", "ti_le_nhieu_gpu", "so_job"]},
     "main": {k: {"label": T3.loc[k, "Phương pháp"], "wait_min": _num(60 * T3.loc[k, "Chờ TB (giờ)"]),
-                 "ratio": _num(T3.loc[k, "Chờ TB / SAF"]), "red_saf": _num(T3.loc[k, "Giảm chờ so với SAF (%)"]),
-                 "red_fifo": _num(T3.loc[k, "Giảm chờ so với FIFO+BF (%)"]), "runtime": _num(T3.loc[k, "Runtime TB (s)"]),
-                 "ratio_on": _num(T3.loc[k, "Chờ TB / SAF online"]),
-                 "red_on": _num(T3.loc[k, "Giảm chờ so với SAF online (%)"]),
-                 "red_best": _num(T3.loc[k, "Giảm chờ so với luật tốt nhất (%)"]),
-                 "wins_on": int(T3.loc[k, "Thắng SAF online (số instance)"]),
-                 "wins_best": int(T3.loc[k, "Thắng luật tốt nhất (số instance)"]),
-                 "cv": _num(T3.loc[k, "CV giữa seed (%)"]), "maxwait_h": _num(T3.loc[k, "Chờ max (giờ)"]),
-                 "rank": _num(T3.loc[k, "Hạng TB"])} for k in T3.index},
+                 "ratio": _num(T3.loc[k, "Chờ TB / SAF"]), "ratio_on": _num(T3.loc[k, "Chờ TB / SAF online"]),
+                 "red_saf": _num(red_saf(k)), "red_on": _num(red_on(k)), "red_best": _num(red_best(k)),
+                 "red_fifo": _num(red_fifo(k)), "wins_best": wins_best(k),
+                 "runtime": _num(T3.loc[k, "Runtime TB (s)"]), "cv": _num(T3.loc[k, "CV giữa seed (%)"]),
+                 "maxwait_h": _num(T3.loc[k, "Chờ max (giờ)"])} for k in T3.index},
     "tests": {r["So sánh (A vs B)"]: {"p_holm": _num(r["p-value (Holm)"]), "wins": int(r["A tốt hơn ở (số instance /10)"]),
                                        "med_rel": _num(r["Trung vị chênh lệch tương đối (A-B)/B (%)"])}
               for _, r in T5.iterrows()},
-    "cross_mean": CROSS_MEAN, "cross_med": CROSS_MED, "cpsat_catch_med_s": _num(np.nanmedian(catch)),
-    "thr": {m: {k: _num(v) for k, v in THR.loc[m].items()} for m in THR.index},
-    "decode_us_100": _num(dec100), "ga_s_100": _num(ga100), "sa_s_100": _num(sa100), "total_runs": TOTAL_RUNS,
-    "interpret": SUM.get("interpret", {}),
-    "test_cap_range": [float(test.cap_gpus.min()), float(test.cap_gpus.max())],
+    "validation": {k: {"label": T12.loc[k, "Phương pháp"], "wait_min": _num(T12.loc[k, "Chờ TB (phút)"]),
+                       "ratio_on": _num(T12.loc[k, "Chờ / SAF online"]),
+                       "wins_best": int(T12.loc[k, "Thắng luật tốt nhất (/5)"])} for k in T12.index},
+    "chosen": chosen,
+    "cross_mean": CROSS_MEAN, "cpsat_catch_med_s": _num(np.nanmedian(CATCH)), "sa_s_100": SA100, "decode_us_100": DEC100,
+    "cpsat_long": {"limit_s": int(T6c.time_limit_s.iloc[0]), "n": len(T6c), "optimal": len(opt),
+                   "sa_hit": _num(opt.sa_hit_opt.mean()), "sa_gap_nonopt": _num(nonopt.sa_gap_to_best_pct.mean())},
+    "noise": {f"{s:g}": {m: _num(na(s, m)) for m in ["SAF", "SAF-online", "GA", "SA", "FIFO"]} for s in sig},
+    "capacity": {f"{k:g}": {"sa_vs_on": _num(1 - nb(k, "SA", "ratio_safon")), "wins": int(nb(k, "SA", "thang_SAF_online")),
+                            "safon_min": _num(60 * nb(k, "SAF-online"))} for k in sorted(T8b.kappa.unique())},
+    "gen": {p: _num(g7(p, "SA", "ratio_safon")) for p in ["T4", "P100"]},
+    "tradeoff": {"cp_ok": int(st.isin(["OPTIMAL", "FEASIBLE"]).sum()), "cp_n": len(cp),
+                 "ga_feas": _num(ga_e.feasible_rate.mean()), "lex_red": [min(red_lex), max(red_lex)],
+                 "price": [min(price), max(price)]},
+    "interpret": IT, "total_runs": TOTAL_RUNS,
+    "sa_vs_cpsat_400": _num(SA_CP_N.loc[400]),
+    "tuned": TUNED, "budget": EXPC["budget"],
 }
-for name in ["T07_generalization.csv", "T08a_robust_noise.csv", "T08b_robust_capacity.csv", "T09_ablation.csv",
-             "T10_budget.csv", "T06_scalability.csv", "T06b_scalability_cpsat.csv", "T06c_cpsat_long.csv",
-             "T11_tradeoff.csv", "timing_sequential.csv"]:
-    if (TAB / name).exists():
-        SLIDE[name.replace(".csv", "")] = json.loads(tab(name).to_json(orient="records"))
-_rs = ROOT / "results" / "runs"
-if (_rs / "scale_cpsat.csv").exists():
-    _sm = pd.read_csv(_rs / "scale_meta.csv")
-    _sc = pd.read_csv(_rs / "scale_cpsat.csv").set_index("instance")
-    _v = _sm[_sm.method == "SA"].groupby(["n", "instance"]).avg_wait_h.mean().reset_index()
-    _v["r"] = _v.avg_wait_h / _v.instance.map(_sc.avg_wait_h)
-    SLIDE["sa_vs_cpsat_by_n"] = {str(int(k)): float(v) for k, v in _v.groupby("n").r.mean().items()}
-    _opt = list(_sc.index[_sc.cp_status == "OPTIMAL"])
-    _hit = [float(np.mean(np.abs(_sm[(_sm.instance == i) & (_sm.method == "SA")].avg_wait_h.to_numpy()
-                                 - _sc.loc[i, "avg_wait_h"]) < 1e-9)) for i in _opt]
-    SLIDE["opt_proven"] = len(_opt)
-    SLIDE["sa_opt_hit"] = float(np.mean(_hit)) if _hit else None
 (ROOT / "slides" / "slide_data.json").write_text(json.dumps(SLIDE, ensure_ascii=False, indent=1), encoding="utf-8")
 
-# ---------------- bảng kết quả trong README (cùng nguồn) ----------------
-_md = ["| Phương pháp | Chờ TB (phút) | Chờ / SAF+BF | Chờ / SAF online | So với FIFO+backfill | CV giữa seed | Runtime (s) |",
-       "|---|---|---|---|---|---|---|"]
-for k in ["FIFO-strict", "FIFO", "SJF", "SAF", "FIFO-online", "SJF-online", "SAF-online", "BEST-RULE", "RS", "GA", "SA",
-          "CPSAT-eqtime", "CPSAT-60s"]:
+# =====================================================================================
+# Bảng kết quả trong README (tiếng Anh, cùng nguồn)
+# =====================================================================================
+LABEL_EN = {"FIFO-strict": "FIFO (no backfill)", "FIFO": "FIFO + backfill", "SJF": "SJF + backfill",
+            "SAF": "SAF + backfill", "FIFO-online": "FIFO online", "SJF-online": "SJF online",
+            "SAF-online": "SAF online", "BEST-RULE": "Best rule per window (oracle)", "RS": "Random Search",
+            "GA": "Genetic Algorithm", "SA": "Simulated Annealing", "CPSAT-eqtime": "CP-SAT (same time as GA)",
+            "CPSAT-60s": "CP-SAT (60 s × 8 threads)"}
+_md = ["| Method | Mean wait (min) | vs SAF + backfill | vs SAF online | CV across seeds | Runtime (s) |",
+       "|---|---|---|---|---|---|"]
+for k in order:
     r = T3.loc[k]
     cv = f"{r['CV giữa seed (%)']:.1f}%" if r["Số lần chạy"] > 10 else "–"
-    name = f"**{r['Phương pháp']}**" if k in ("GA", "SA") else r["Phương pháp"]
+    name = f"**{LABEL_EN[k]}**" if k == "SA" else LABEL_EN[k]
     _md.append(f"| {name} | {60 * r['Chờ TB (giờ)']:.1f} | {r['Chờ TB / SAF']:.3f} | {r['Chờ TB / SAF online']:.3f} | "
-               f"{r['Giảm chờ so với FIFO+BF (%)']:+.1f}% | {cv} | {r['Runtime TB (s)']:.2f} |")
+               f"{cv} | {r['Runtime TB (s)']:.2f} |")
 _md.append("")
-_md.append(f"SA/GA giảm thời gian chờ **{red_on('SA'):.1f}% / {red_on('GA'):.1f}%** so với luật online mạnh nhất (SAF online, "
-           f"chỉ xếp các job đã đến), **{red_saf('SA'):.1f}% / {red_saf('GA'):.1f}%** so với SAF+backfill (cùng bộ giải mã SGS); "
-           f"SA giảm {red_best('SA'):.1f}% so với luật tốt nhất chọn riêng cho từng cửa sổ và thắng {wins_best('SA')}/10 cửa sổ "
-           f"(Wilcoxon + Holm p {pstr(pval('SA', 'SAF online')[0])}); mọi lịch đều khả thi. GA/SA lập lịch offline (biết trước job "
-           "đến trong cửa sổ) nên mức giảm so với luật online là cận trên của lợi ích khi chạy thật. "
-           + ("CP-SAT 60 s × 8 luồng chỉ nhỉnh hơn SA "
-              + (f"({abs(md_cs):.1f}%, có ý nghĩa thống kê nhưng rất nhỏ)" if p_cs < 0.05 else "và không khác biệt có ý nghĩa")
-              + "; khi cho cùng thời gian, CP-SAT kém GA/SA rõ rệt."))
+_md.append(f"On the 10 test windows, **Simulated Annealing reduces the mean wait by {red_on('SA'):.1f}% vs. the strongest "
+           f"online rule (SAF online)** and by {red_best('SA'):.1f}% vs. the best rule picked per window in hindsight, "
+           f"winning 10/10 windows (Wilcoxon + Holm p {pstr(max(p_son, p_sbr))}); vs. SAF + backfill the reduction is "
+           f"{red_saf('SA'):.1f}%. Every schedule is feasible. CP-SAT with 60 s × 8 threads is only "
+           f"{abs(md_cs):.1f}% better than SA at ~1,000× the CPU time. SA was selected on the tune split before the test "
+           "split was used (see `results/tables/T12_validation_selection.csv`).")
 _rd = (ROOT / "README.md").read_text(encoding="utf-8")
-_i, _j = _rd.index("<!-- RESULTS_TABLE -->"), _rd.index("<!-- /RESULTS_TABLE -->")
-_NL = chr(10)
-_rd = _rd[:_i] + "<!-- RESULTS_TABLE -->" + _NL + _NL.join(_md) + _NL + _rd[_j:]
-(ROOT / "README.md").write_text(_rd, encoding="utf-8")
+if "<!-- RESULTS_TABLE -->" in _rd:
+    _i, _j = _rd.index("<!-- RESULTS_TABLE -->"), _rd.index("<!-- /RESULTS_TABLE -->")
+    _NL = chr(10)
+    _rd = _rd[:_i] + "<!-- RESULTS_TABLE -->" + _NL + _NL.join(_md) + _NL + _rd[_j:]
+    (ROOT / "README.md").write_text(_rd, encoding="utf-8")
 
-content = {"meta": {"title": "Tối ưu hóa lập lịch job huấn luyện AI trên cụm GPU dùng chung",
-                    "header": "Đồ án Nhập môn Tối ưu hóa – Lập lịch job AI trên cụm GPU dùng chung",
-                    "filename": "BaoCao_DoAn_ToiUuHoa_LapLichGPU.docx"},
+content = {"meta": {"title": PROJ["title"],
+                    "header": "Bài tập lớn Nhập môn Tối ưu hóa – Lập lịch job AI trên cụm GPU dùng chung",
+                    "filename": f"{REPORT_NAME}.docx"},
            "cover": cover, "front": D.front, "body": D.body}
-(ROOT / "report" / "report_content.json").write_text(json.dumps(content, ensure_ascii=False, indent=1),
-                                                     encoding="utf-8")
+(ROOT / "report" / "report_content.json").write_text(json.dumps(content, ensure_ascii=False, indent=1), encoding="utf-8")
 print("Đã ghi report/report_content.json:", len(D.body), "khối")

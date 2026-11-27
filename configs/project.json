@@ -1,0 +1,10 @@
+{
+  "_comment": "Thông tin dự án dùng chung cho báo cáo, slide và README. Đổi github_url nếu repository có tên khác rồi sinh lại báo cáo/slide (README mục 'How to Run').",
+  "title": "Tối ưu hóa lập lịch job huấn luyện AI trên cụm GPU dùng chung",
+  "title_en": "Optimizing AI training job scheduling on a shared GPU cluster",
+  "student": {"name": "Phan Thanh Tú", "mssv": "2474802010419"},
+  "lhp": "261_71ITAI51403_0102",
+  "gvhd": "Nguyễn Thị Diễm Anh",
+  "github_url": "https://github.com/Tester-ben/gpu-job-scheduling-optimization",
+  "release_tag": "v1.0"
+}

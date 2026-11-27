@@ -1,5 +1,5 @@
 # Mở báo cáo bằng Microsoft Word, cập nhật Mục lục, lưu lại và xuất PDF.
-# Dùng: powershell -ExecutionPolicy Bypass -File report\docx_to_pdf.ps1 report\BaoCao_DoAn_ToiUuHoa_LapLichGPU.docx
+# Dùng: powershell -ExecutionPolicy Bypass -File report\docx_to_pdf.ps1 report\BaoCao_BaiTapLon_LapLichGPU.docx
 param([string]$DocxPath)
 $full = (Resolve-Path $DocxPath).Path
 $pdf = [System.IO.Path]::ChangeExtension($full, ".pdf")

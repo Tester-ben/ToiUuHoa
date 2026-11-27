@@ -408,29 +408,31 @@ def main_results():
     saf = df[df.mkey == "SAF"].set_index("instance").avg_wait_h
     hist["ratio"] = hist.best_wait_h / hist.instance.map(saf)
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.6))
-    ax = axes[0]
-    for m in ["RS", "GA", "SA"]:
-        h = hist[hist.method == m].groupby(["evals", "instance"]).ratio.mean().groupby("evals")
-        mu = h.mean()
-        ax.plot(mu.index, mu.values, color=viz.COLOR[m], label=viz.LABEL[m], lw=2)
-        ax.text(mu.index[-1] * 1.08, mu.values[-1], f"{mu.values[-1]:.2f}", va="center", fontsize=8,
-                color=viz.INK2)
-    if "CPSAT-60s" in piv:
-        cpr = per[per.mkey == "CPSAT-60s"].r.mean()
-        ax.axhline(cpr, color=viz.INK, lw=1.0)
-        ax.text(150, cpr, f" CP-SAT 60 s ({cpr:.2f})", va="bottom", fontsize=8, color=viz.INK)
-    ax.axhline(1.0, color=viz.MUTED, lw=0.8)
-    ax.text(150, 1.0, " SAF + backfill (1.00)", va="bottom", fontsize=8, color=viz.INK2)
-    if "SAF-online" in piv:
-        onr = per[per.mkey == "SAF-online"].r.mean()
-        ax.axhline(onr, color=viz.COLOR["SAF-online"], lw=1.0, ls="--")
-        ax.text(150, onr, f" SAF online ({onr:.2f})", va="bottom", fontsize=8, color=viz.COLOR["SAF-online"])
-    ax.set_xscale("log")
-    ax.set_xlabel("Số lần đánh giá hàm mục tiêu (thang log)")
-    ax.set_ylabel("Best-so-far: chờ TB / SAF")
-    ax.set_title("(a) Hội tụ: trung bình 10 instance × 20 seed")
-    ax.set_xlim(right=hist.evals.max() * 1.6)
-    ax.legend(loc="upper right", bbox_to_anchor=(1.0, 0.93))
+    def _conv_avg(ax):
+        for m in ["RS", "GA", "SA"]:
+            h = hist[hist.method == m].groupby(["evals", "instance"]).ratio.mean().groupby("evals")
+            mu = h.mean()
+            ax.plot(mu.index, mu.values, color=viz.COLOR[m], label=viz.LABEL[m], lw=2)
+            ax.text(mu.index[-1] * 1.08, mu.values[-1], f"{mu.values[-1]:.2f}", va="center", fontsize=8,
+                    color=viz.INK2)
+        if "CPSAT-60s" in piv:
+            cpr = per[per.mkey == "CPSAT-60s"].r.mean()
+            ax.axhline(cpr, color=viz.INK, lw=1.0)
+            ax.text(150, cpr, f" CP-SAT 60 s ({cpr:.2f})", va="bottom", fontsize=8, color=viz.INK)
+        ax.axhline(1.0, color=viz.MUTED, lw=0.8)
+        ax.text(150, 1.0, " SAF + backfill (1.00)", va="bottom", fontsize=8, color=viz.INK2)
+        if "SAF-online" in piv:
+            onr = per[per.mkey == "SAF-online"].r.mean()
+            ax.axhline(onr, color=viz.COLOR["SAF-online"], lw=1.0, ls="--")
+            ax.text(150, onr, f" SAF online ({onr:.2f})", va="bottom", fontsize=8, color=viz.COLOR["SAF-online"])
+        ax.set_xscale("log")
+        ax.set_xlabel("Số lần đánh giá hàm mục tiêu (thang log)")
+        ax.set_ylabel("Best-so-far: chờ TB / SAF")
+        ax.set_title("(a) Hội tụ: trung bình 10 instance × 20 seed")
+        ax.set_xlim(right=hist.evals.max() * 1.6)
+        ax.legend(loc="upper right", bbox_to_anchor=(1.0, 0.93))
+
+    _conv_avg(axes[0])
     ax = axes[1]
     inst0 = per[per.mkey == "SAF"].sort_values("w").instance.iloc[len(piv) // 2]
     for m in ["RS", "GA", "SA"]:
@@ -447,6 +449,11 @@ def main_results():
     ax.legend(loc="upper right")
     fig.tight_layout()
     viz.save(fig, FIG / "F05_convergence.png")
+    # bản một panel, chữ to hơn – dùng trên slide
+    fig, ax = plt.subplots(figsize=(6.0, 4.0))
+    _conv_avg(ax)
+    ax.set_title("Hội tụ: trung bình 10 cửa sổ test × 20 seed")
+    viz.save(fig, FIG / "F05s_convergence_slide.png")
 
     # số đánh giá để vượt SAF và để đạt 1% của kết quả cuối
     thr = []
@@ -895,6 +902,63 @@ def ablation_budget(main_df):
 # ----------------------------------------------------------------------------------------
 # 9) Trade-off epsilon-constraint
 # ----------------------------------------------------------------------------------------
+def _tradeoff_panel(ax, d, inst, rows=None):
+    """Vẽ một cửa sổ của mặt trade-off; rows (nếu có) nhận các dòng của bảng T11."""
+    out = rows if rows is not None else []
+    for m in [m_ for m_ in ["FIFO", "SJF", "SAF", "SAF-online"] if (d.mkey == m_).any()]:
+        s = d[d.mkey == m].iloc[0]
+        ax.plot(s.max_wait_h, s.avg_wait_h * 60, "s", ms=7, color=viz.COLOR[m], mec="white")
+        ax.annotate("SAF onl." if m == "SAF-online" else viz.LABEL[m].split(" ")[0],
+                    (s.max_wait_h, s.avg_wait_h * 60), xytext=(4, -12) if m == "SAF-online" else (4, 4),
+                    textcoords="offset points", fontsize=8, color=viz.INK2)
+        out.append({"instance": inst, "method": m, "eps_frac": np.nan, "avg_wait_h": s.avg_wait_h,
+                     "max_wait_h": s.max_wait_h, "feasible_rate": 1.0})
+    ga = d[d.mkey == "GA"].copy()
+    ga["eps_frac"] = ga["eps_frac"].fillna(9.9)
+    gm = ga.groupby("eps_frac").agg(avg=("avg_wait_h", "mean"), mx=("max_wait_h", "mean"),
+                                    sat=("eps_satisfied", lambda s: s.fillna(True).astype(bool).mean())) \
+        .reset_index().sort_values("mx")
+    okm = gm.sat >= 0.5
+    ax.plot(gm.mx[okm], gm.avg[okm] * 60, "o", color=viz.COLOR["GA"], ms=6, mec="white",
+            label="GA + hàm phạt (TB 10 seed)")
+    ax.plot(gm.mx[~okm], gm.avg[~okm] * 60, "o", ms=6, mfc="white", mec=viz.COLOR["GA"], mew=1.3,
+            label="GA không thỏa ε (rỗng)")
+    # mặt Pareto ước lượng từ mọi nghiệm khả thi tìm được
+    pts = [(r.max_wait_h, r.avg_wait_h) for r in d.itertuples()
+           if r.mkey in ("FIFO", "SJF", "SAF", "SAF-online", "CPSAT-minmax") or
+           (r.mkey == "CPSAT-eps" and r.cp_status in ("OPTIMAL", "FEASIBLE"))]
+    pts += [(r.mx, r.avg) for r in gm[okm].itertuples()]
+    pts = sorted({(round(float(x), 6), round(float(y), 6)) for x, y in pts if np.isfinite(x) and np.isfinite(y)})
+    front, best = [], np.inf
+    for x, y in pts:
+        if y < best:
+            front.append((x, y))
+            best = y
+    ax.step([q[0] for q in front], [60 * q[1] for q in front], where="post", color=viz.MUTED, lw=1.0, zorder=0,
+            label="mặt Pareto ước lượng")
+    for _, rr in gm.iterrows():
+        out.append({"instance": inst, "method": "GA", "eps_frac": rr.eps_frac if rr.eps_frac != 9.9 else np.nan,
+                     "avg_wait_h": rr.avg, "max_wait_h": rr.mx, "feasible_rate": rr.sat})
+    cp = d[(d.mkey == "CPSAT-eps")].sort_values("eps_frac", ascending=False)
+    ok = cp[cp.cp_status.isin(["OPTIMAL", "FEASIBLE"])]
+    ax.plot(ok.max_wait_h, ok.avg_wait_h * 60, "D", color=viz.INK, ms=5, label="CP-SAT + ràng buộc cứng")
+    for _, rr in cp.iterrows():
+        out.append({"instance": inst, "method": "CPSAT-eps", "eps_frac": rr.eps_frac,
+                     "avg_wait_h": rr.get("avg_wait_h", np.nan), "max_wait_h": rr.get("max_wait_h", np.nan),
+                     "feasible_rate": float(rr.cp_status in ("OPTIMAL", "FEASIBLE")), "status": rr.cp_status,
+                     "eps_h": rr.get("eps_h", np.nan)})
+    mm = d[d.mkey == "CPSAT-minmax"]
+    if not mm.empty and mm.cp_status.iloc[0] in ("OPTIMAL", "FEASIBLE"):
+        s = mm.iloc[0]
+        ax.plot(s.max_wait_h, s.avg_wait_h * 60, "*", color=viz.INK, ms=12, label="CP-SAT min chờ-max")
+        out.append({"instance": inst, "method": "CPSAT-minmax", "eps_frac": np.nan, "avg_wait_h": s.avg_wait_h,
+                     "max_wait_h": s.max_wait_h, "feasible_rate": 1.0, "status": s.cp_status})
+    ax.set_yscale("log")
+    _plain_log(ax)
+    ax.set_xlabel("Thời gian chờ lớn nhất (giờ) – công bằng")
+    ax.set_title(inst.replace("test_", ""), fontsize=9.5)
+
+
 def tradeoff():
     f = RUNS / "tradeoff.csv"
     if not f.exists():
@@ -906,59 +970,7 @@ def tradeoff():
     fig, axes = plt.subplots(1, len(insts), figsize=(4.0 * len(insts), 3.6))
     axes = np.atleast_1d(axes)
     for ax, inst in zip(axes, insts):
-        d = df[df.instance == inst]
-        for m in [m_ for m_ in ["FIFO", "SJF", "SAF", "SAF-online"] if (d.mkey == m_).any()]:
-            s = d[d.mkey == m].iloc[0]
-            ax.plot(s.max_wait_h, s.avg_wait_h * 60, "s", ms=7, color=viz.COLOR[m], mec="white")
-            ax.annotate("SAF onl." if m == "SAF-online" else viz.LABEL[m].split(" ")[0],
-                        (s.max_wait_h, s.avg_wait_h * 60), xytext=(4, -12) if m == "SAF-online" else (4, 4),
-                        textcoords="offset points", fontsize=8, color=viz.INK2)
-            rows.append({"instance": inst, "method": m, "eps_frac": np.nan, "avg_wait_h": s.avg_wait_h,
-                         "max_wait_h": s.max_wait_h, "feasible_rate": 1.0})
-        ga = d[d.mkey == "GA"].copy()
-        ga["eps_frac"] = ga["eps_frac"].fillna(9.9)
-        gm = ga.groupby("eps_frac").agg(avg=("avg_wait_h", "mean"), mx=("max_wait_h", "mean"),
-                                        sat=("eps_satisfied", lambda s: s.fillna(True).astype(bool).mean())) \
-            .reset_index().sort_values("mx")
-        okm = gm.sat >= 0.5
-        ax.plot(gm.mx[okm], gm.avg[okm] * 60, "o", color=viz.COLOR["GA"], ms=6, mec="white",
-                label="GA + hàm phạt (TB 10 seed)")
-        ax.plot(gm.mx[~okm], gm.avg[~okm] * 60, "o", ms=6, mfc="white", mec=viz.COLOR["GA"], mew=1.3,
-                label="GA không thỏa ε (rỗng)")
-        # mặt Pareto ước lượng từ mọi nghiệm khả thi tìm được
-        pts = [(r.max_wait_h, r.avg_wait_h) for r in d.itertuples()
-               if r.mkey in ("FIFO", "SJF", "SAF", "SAF-online", "CPSAT-minmax") or
-               (r.mkey == "CPSAT-eps" and r.cp_status in ("OPTIMAL", "FEASIBLE"))]
-        pts += [(r.mx, r.avg) for r in gm[okm].itertuples()]
-        pts = sorted({(round(float(x), 6), round(float(y), 6)) for x, y in pts if np.isfinite(x) and np.isfinite(y)})
-        front, best = [], np.inf
-        for x, y in pts:
-            if y < best:
-                front.append((x, y))
-                best = y
-        ax.step([q[0] for q in front], [60 * q[1] for q in front], where="post", color=viz.MUTED, lw=1.0, zorder=0,
-                label="mặt Pareto ước lượng")
-        for _, rr in gm.iterrows():
-            rows.append({"instance": inst, "method": "GA", "eps_frac": rr.eps_frac if rr.eps_frac != 9.9 else np.nan,
-                         "avg_wait_h": rr.avg, "max_wait_h": rr.mx, "feasible_rate": rr.sat})
-        cp = d[(d.mkey == "CPSAT-eps")].sort_values("eps_frac", ascending=False)
-        ok = cp[cp.cp_status.isin(["OPTIMAL", "FEASIBLE"])]
-        ax.plot(ok.max_wait_h, ok.avg_wait_h * 60, "D", color=viz.INK, ms=5, label="CP-SAT + ràng buộc cứng")
-        for _, rr in cp.iterrows():
-            rows.append({"instance": inst, "method": "CPSAT-eps", "eps_frac": rr.eps_frac,
-                         "avg_wait_h": rr.get("avg_wait_h", np.nan), "max_wait_h": rr.get("max_wait_h", np.nan),
-                         "feasible_rate": float(rr.cp_status in ("OPTIMAL", "FEASIBLE")), "status": rr.cp_status,
-                         "eps_h": rr.get("eps_h", np.nan)})
-        mm = d[d.mkey == "CPSAT-minmax"]
-        if not mm.empty and mm.cp_status.iloc[0] in ("OPTIMAL", "FEASIBLE"):
-            s = mm.iloc[0]
-            ax.plot(s.max_wait_h, s.avg_wait_h * 60, "*", color=viz.INK, ms=12, label="CP-SAT min chờ-max")
-            rows.append({"instance": inst, "method": "CPSAT-minmax", "eps_frac": np.nan, "avg_wait_h": s.avg_wait_h,
-                         "max_wait_h": s.max_wait_h, "feasible_rate": 1.0, "status": s.cp_status})
-        ax.set_yscale("log")
-        _plain_log(ax)
-        ax.set_xlabel("Thời gian chờ lớn nhất (giờ) – công bằng")
-        ax.set_title(inst.replace("test_", ""), fontsize=9.5)
+        _tradeoff_panel(ax, df[df.instance == inst], inst, rows)
     axes[0].set_ylabel("Chờ TB (phút, log) – hiệu quả")
     hs, ls = [], []
     for ax in axes:
@@ -971,6 +983,16 @@ def tradeoff():
     fig.tight_layout(rect=(0, 0.09, 1, 1))
     fig.legend(hs, ls, loc="lower center", ncol=len(ls), fontsize=8)
     viz.save(fig, FIG / "F14_tradeoff.png")
+    # bản một cửa sổ (nhiều điểm trên mặt Pareto nhất) – dùng trên slide
+    inst_s = max(insts, key=lambda i_: int((df[(df.instance == i_) & (df.mkey == "CPSAT-eps")].cp_status
+                                            .isin(["OPTIMAL", "FEASIBLE"])).sum() * 100
+                                           + df[df.instance == i_].max_wait_h.nunique()))
+    fig, ax = plt.subplots(figsize=(6.0, 4.0))
+    _tradeoff_panel(ax, df[df.instance == inst_s], inst_s)
+    ax.set_ylabel("Chờ TB (phút, log)")
+    ax.set_title(f"Trade-off chờ TB ↔ chờ lớn nhất ({inst_s.replace('test_V100_n100_', 'cửa sổ ')})")
+    ax.legend(fontsize=7.5, loc="upper right")
+    viz.save(fig, FIG / "F14s_tradeoff_slide.png")
     t = pd.DataFrame(rows)
     t.to_csv(TAB / "T11_tradeoff.csv", index=False)
     print(t.round(3).to_string())

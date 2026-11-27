@@ -5,13 +5,13 @@ Với .pptx: xuất PDF trực tiếp.
 File nguồn .docx/.pptx không bị ghi đè. Font của Office được thay bằng font tương thích kích thước (Times New Roman →
 Liberation Serif, Calibri → Carlito, Cambria → Caladea, Consolas → JetBrains Mono – đủ dấu tiếng Việt).
 
-Trang bìa của báo cáo được canh toạ độ theo Word nên LibreOffice dàn dòng hơi khác. Nếu bìa không đổi, có thể giữ trang
-bìa từ một bản PDF do Word xuất trước đó:  --keep-cover-from <file.pdf>  (cần PyMuPDF).
+Trang bìa dùng khoảng dòng "exact" nên Word và LibreOffice dàn bìa như nhau. (Tùy chọn cũ --keep-cover-from <file.pdf>
+vẫn dùng được để lấy trang bìa từ một bản PDF khác; cần PyMuPDF.)
 
 Chạy (cần LibreOffice và một python có module `uno`):
-  Linux (Ubuntu):  /usr/bin/python3 report/docx_to_pdf_libreoffice.py report/BaoCao_DoAn_ToiUuHoa_LapLichGPU.docx
+  Linux (Ubuntu):  /usr/bin/python3 report/docx_to_pdf_libreoffice.py report/BaoCao_BaiTapLon_LapLichGPU.docx
   macOS:           /Applications/LibreOffice.app/Contents/Resources/python report/docx_to_pdf_libreoffice.py \
-                       report/BaoCao_DoAn_ToiUuHoa_LapLichGPU.docx slides/Slide_DoAn_ToiUuHoa_LapLichGPU.pptx
+                       report/BaoCao_BaiTapLon_LapLichGPU.docx slides/Slide_BaiTapLon_LapLichGPU.pptx
 """
 from __future__ import annotations
 

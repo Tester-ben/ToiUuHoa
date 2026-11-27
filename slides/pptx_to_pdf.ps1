@@ -1,5 +1,5 @@
 # Xuất slide sang PDF bằng Microsoft PowerPoint (để in/nộp hoặc kiểm tra hiển thị).
-# Dùng: powershell -ExecutionPolicy Bypass -File slides\pptx_to_pdf.ps1 slides\Slide_DoAn_ToiUuHoa_LapLichGPU.pptx
+# Dùng: powershell -ExecutionPolicy Bypass -File slides\pptx_to_pdf.ps1 slides\Slide_BaiTapLon_LapLichGPU.pptx
 param([string]$PptxPath)
 $full = (Resolve-Path $PptxPath).Path
 $pdf = [System.IO.Path]::ChangeExtension($full, ".pdf")

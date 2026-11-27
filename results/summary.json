@@ -9,6 +9,155 @@
     "valid_time_single_gputype": 713721,
     "final_jobs": 713721
   },
+  "validation": {
+    "chosen": "SA",
+    "table": [
+      {
+        "key": "FIFO-strict",
+        "Phương pháp": "FIFO (không backfill)",
+        "Chờ TB (phút)": 165.8487,
+        "Chờ / SAF+BF": 6.670805687,
+        "Chờ / SAF online": 7.9465525299,
+        "Chờ / luật tốt nhất": 9.7265554486,
+        "Thắng luật tốt nhất (/5)": 0,
+        "Hạng TB": 10.4,
+        "Số lần chạy": 5,
+        "Runtime TB (s)": 4.62662e-05
+      },
+      {
+        "key": "FIFO",
+        "Phương pháp": "FIFO + backfill",
+        "Chờ TB (phút)": 72.9400666667,
+        "Chờ / SAF+BF": 3.235735255,
+        "Chờ / SAF online": 3.3678254751,
+        "Chờ / luật tốt nhất": 4.2832838182,
+        "Thắng luật tốt nhất (/5)": 0,
+        "Hạng TB": 8.4,
+        "Số lần chạy": 5,
+        "Runtime TB (s)": 1.81818e-05
+      },
+      {
+        "key": "SJF",
+        "Phương pháp": "SJF + backfill",
+        "Chờ TB (phút)": 98.9814333333,
+        "Chờ / SAF+BF": 2.0303826395,
+        "Chờ / SAF online": 3.0889203527,
+        "Chờ / luật tốt nhất": 3.4943000874,
+        "Thắng luật tốt nhất (/5)": 0,
+        "Hạng TB": 9.2,
+        "Số lần chạy": 5,
+        "Runtime TB (s)": 2.6108e-05
+      },
+      {
+        "key": "SAF",
+        "Phương pháp": "SAF + backfill",
+        "Chờ TB (phút)": 71.2711,
+        "Chờ / SAF+BF": 1.0,
+        "Chờ / SAF online": 1.5936261182,
+        "Chờ / luật tốt nhất": 1.7626978798,
+        "Thắng luật tốt nhất (/5)": 0,
+        "Hạng TB": 7.7,
+        "Số lần chạy": 5,
+        "Runtime TB (s)": 3.10788e-05
+      },
+      {
+        "key": "FIFO-online",
+        "Phương pháp": "FIFO online",
+        "Chờ TB (phút)": 44.2541,
+        "Chờ / SAF+BF": 1.2875991244,
+        "Chờ / SAF online": 1.2045295218,
+        "Chờ / luật tốt nhất": 1.75466955,
+        "Thắng luật tốt nhất (/5)": 0,
+        "Hạng TB": 6.8,
+        "Số lần chạy": 5,
+        "Runtime TB (s)": 0.0468709486
+      },
+      {
+        "key": "SJF-online",
+        "Phương pháp": "SJF online",
+        "Chờ TB (phút)": 39.4690666667,
+        "Chờ / SAF+BF": 1.1318656465,
+        "Chờ / SAF online": 0.9883406246,
+        "Chờ / luật tốt nhất": 1.4893650556,
+        "Thắng luật tốt nhất (/5)": 0,
+        "Hạng TB": 4.5,
+        "Số lần chạy": 5,
+        "Runtime TB (s)": 0.0424937408
+      },
+      {
+        "key": "SAF-online",
+        "Phương pháp": "SAF online",
+        "Chờ TB (phút)": 39.4485,
+        "Chờ / SAF+BF": 1.1375904869,
+        "Chờ / SAF online": 1.0,
+        "Chờ / luật tốt nhất": 1.5018392732,
+        "Thắng luật tốt nhất (/5)": 0,
+        "Hạng TB": 4.7,
+        "Số lần chạy": 5,
+        "Runtime TB (s)": 0.0018677788
+      },
+      {
+        "key": "BEST-RULE",
+        "Phương pháp": "Luật tốt nhất (từng instance)",
+        "Chờ TB (phút)": 32.6905333333,
+        "Chờ / SAF+BF": 0.6429297661,
+        "Chờ / SAF online": 0.8457188741,
+        "Chờ / luật tốt nhất": 1.0,
+        "Thắng luật tốt nhất (/5)": 0,
+        "Hạng TB": null,
+        "Số lần chạy": 5,
+        "Runtime TB (s)": 0.0018572528
+      },
+      {
+        "key": "RS",
+        "Phương pháp": "Random Search",
+        "Chờ TB (phút)": 36.2657333333,
+        "Chờ / SAF+BF": 0.5331176698,
+        "Chờ / SAF online": 0.7956707631,
+        "Chờ / luật tốt nhất": 0.8989525345,
+        "Thắng luật tốt nhất (/5)": 3,
+        "Hạng TB": 4.2,
+        "Số lần chạy": 25,
+        "Runtime TB (s)": 1.0187378965
+      },
+      {
+        "key": "GA",
+        "Phương pháp": "GA",
+        "Chờ TB (phút)": 23.1137333333,
+        "Chờ / SAF+BF": 0.4677621258,
+        "Chờ / SAF online": 0.6470866678,
+        "Chờ / luật tốt nhất": 0.7490252021,
+        "Thắng luật tốt nhất (/5)": 4,
+        "Hạng TB": 2.1,
+        "Số lần chạy": 25,
+        "Runtime TB (s)": 0.9914726005
+      },
+      {
+        "key": "SA",
+        "Phương pháp": "SA",
+        "Chờ TB (phút)": 22.32272,
+        "Chờ / SAF+BF": 0.4535035204,
+        "Chờ / SAF online": 0.6184869021,
+        "Chờ / luật tốt nhất": 0.7195165072,
+        "Thắng luật tốt nhất (/5)": 5,
+        "Hạng TB": 1.1,
+        "Số lần chạy": 25,
+        "Runtime TB (s)": 0.7546204388
+      },
+      {
+        "key": "CPSAT-eqtime",
+        "Phương pháp": "CP-SAT (cùng thời gian)",
+        "Chờ TB (phút)": 53.9964,
+        "Chờ / SAF+BF": 0.861795178,
+        "Chờ / SAF online": 1.3032333546,
+        "Chờ / luật tốt nhất": 1.4723051162,
+        "Thắng luật tốt nhất (/5)": 0,
+        "Hạng TB": 6.9,
+        "Số lần chạy": 5,
+        "Runtime TB (s)": 0.9341960016
+      }
+    ]
+  },
   "main": {
     "FIFO-strict": {
       "Phương pháp": "FIFO (không backfill)",

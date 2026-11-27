@@ -23,4 +23,21 @@ async function applyTheme(file, theme) {
   fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
 }
 
-module.exports = { applyTheme };
+// pptxgenjs ghi một <a:pPr> cho MỖI đoạn chữ con trong cùng một đoạn văn; đoạn chữ không có bullet mang <a:buNone/>
+// nên đè mất dấu đầu dòng (PowerPoint/LibreOffice hiểu khác nhau). Chỉ giữ <a:pPr> đầu tiên của mỗi <a:p>.
+async function fixParagraphProps(file) {
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  const slides = Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
+  const PPR = /<a:pPr\b[^>]*?(?:\/>|>[\s\S]*?<\/a:pPr>)/g;
+  for (const name of slides) {
+    const xml = await zip.file(name).async("string");
+    const out = xml.replace(/<a:p>([\s\S]*?)<\/a:p>/g, (m, inner) => {
+      let k = 0;
+      return "<a:p>" + inner.replace(PPR, (pp) => (k++ === 0 ? pp : "")) + "</a:p>";
+    });
+    zip.file(name, out);
+  }
+  fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+}
+
+module.exports = { applyTheme, fixParagraphProps };

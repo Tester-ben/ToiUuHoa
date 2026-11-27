@@ -6,7 +6,7 @@ const {
   Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell,
   WidthType, ShadingType, BorderStyle, ImageRun, Footer, Header, PageNumber, TableOfContents,
   LevelFormat, TabStopType, VerticalAlign, NumberFormat, PageBreak,
-  HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, UnderlineType, StyleLevel,
+  HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, UnderlineType, StyleLevel, LineRuleType,
 } = require("docx");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -273,7 +273,8 @@ function cover(c) {
     bottom = lineTop(r) + LINE_H * r.size;
     return new Paragraph({
       alignment: r.left ? AlignmentType.LEFT : AlignmentType.CENTER,
-      spacing: { before: Math.round(before * 20), after: 0, line: 240 },
+      // khoảng dòng "exact" = chiều cao dòng đơn của Times New Roman trong Word → Word và LibreOffice dàn bìa như nhau
+      spacing: { before: Math.round(before * 20), after: 0, line: Math.round(LINE_H * r.size * 20), lineRule: LineRuleType.EXACT },
       children: [
         ...(k === 0 ? [pageImage(FRAME, 1), pageImage(LOGO, 2)] : []),
         new TextRun({ text: r.text, font: FONT, size: Math.round(r.size * 2), bold: r.bold !== false, italics: r.italics,
@@ -287,7 +288,7 @@ const coverMargin = (c) => ({ top: Math.round((coverRows(c)[0].y - GLYPH_TOP * 1
 
 const headingRun = (size, extra = {}) => ({ run: { font: FONT, size, bold: true, color: BLUE, ...extra } });
 const doc = new Document({
-  creator: "Phan Thanh Tú", title: content.meta.title, description: "Báo cáo đồ án Nhập môn Tối ưu hóa",
+  creator: "Phan Thanh Tú", title: content.meta.title, description: "Báo cáo bài tập lớn cá nhân Nhập môn Tối ưu hóa",
   features: { updateFields: true },
   styles: {
     default: {
