@@ -652,7 +652,7 @@
   },
   {
    "type": "p",
-   "text": "Một lần giải mã tốn O(n^{2}); đo thực tế ở n = 100 là **14 µs** (đơn luồng, Mục 4.3). Một lần chạy GA hoặc SA với B = 20,000 đánh giá tốn O(B·n^{2}), tức khoảng 0.53 s (GA) và 0.38 s (SA); bộ giải mã chiếm khoảng 53% thời gian của GA và 74% của SA, phần còn lại là toán tử chọn lọc/lai ghép/đột biến và bước nhận/bỏ. CP-SAT được cấp 60 s × 8 luồng = 480 CPU-giây, tức khoảng **1,249 lần** CPU-time của một lần chạy SA. Tổng cộng chương trình thực nghiệm gồm 7,958 lần chạy, tất cả được lưu lại (Phụ lục B).",
+   "text": "Một lần giải mã tốn O(n^{2}); đo thực tế ở n = 100 là **14 µs** (đơn luồng, Mục 4.3). Một lần chạy GA hoặc SA với B = 20,000 đánh giá tốn O(B·n^{2}), tức khoảng 0.53 s (GA) và 0.38 s (SA); bộ giải mã chiếm khoảng 53% thời gian của GA và 74% của SA, phần còn lại là toán tử chọn lọc/lai ghép/đột biến và bước nhận/bỏ. CP-SAT được cấp 60 s × 8 luồng = 480 CPU-giây, tức khoảng **1,249 lần** CPU-time của một lần chạy SA. Tổng cộng chương trình thực nghiệm gồm 7,964 lần chạy, tất cả được lưu lại (Phụ lục B).",
    "noindent": false
   },
   {
@@ -1106,7 +1106,7 @@
      "0.542",
      "0.503",
      "0.499",
-     "4/5"
+     "4/5 (+1 hòa)"
     ],
     [
      "P100 (5 cửa sổ)",
@@ -1455,6 +1455,108 @@
    "noindent": false
   },
   {
+   "type": "table",
+   "header": [
+    "Instance",
+    "CP-SAT",
+    "Nghiệm (phút)",
+    "Cận dưới (phút)",
+    "Gap CP-SAT",
+    "SA TB (phút)",
+    "SA đúng tối ưu",
+    "SA − best",
+    "SA − cận"
+   ],
+   "rows": [
+    [
+     "n25_d26",
+     "OPTIMAL",
+     "25.55",
+     "25.55",
+     "0%",
+     "25.55",
+     "100%",
+     "0.00%",
+     "0%"
+    ],
+    [
+     "n25_d44",
+     "OPTIMAL",
+     "8.13",
+     "8.13",
+     "0%",
+     "8.13",
+     "100%",
+     "0.00%",
+     "0%"
+    ],
+    [
+     "n25_d51",
+     "FEASIBLE",
+     "21.15",
+     "9.86",
+     "53%",
+     "21.15",
+     "–",
+     "0.00%",
+     "53%"
+    ],
+    [
+     "n50_d26",
+     "FEASIBLE",
+     "30.48",
+     "10.94",
+     "64%",
+     "30.48",
+     "–",
+     "0.00%",
+     "64%"
+    ],
+    [
+     "n50_d44",
+     "FEASIBLE",
+     "6.46",
+     "0.52",
+     "92%",
+     "6.46",
+     "–",
+     "0.00%",
+     "92%"
+    ],
+    [
+     "n50_d51",
+     "FEASIBLE",
+     "18.17",
+     "8.39",
+     "54%",
+     "18.23",
+     "–",
+     "0.51%",
+     "54%"
+    ]
+   ],
+   "caption": "**Bảng 4.8.** CP-SAT chạy dài (300 s × 8 luồng) trên các cửa sổ nhỏ n ≤ 50: bằng chứng tối ưu và khoảng cách của SA",
+   "widths": [
+    1.8,
+    1.4,
+    1.3,
+    1.3,
+    1.1,
+    1.2,
+    1.3,
+    1.1,
+    1.0
+   ],
+   "note": "SA − best: chờ TB của SA (10 seed) so với nghiệm tốt nhất biết được; SA − cận: khoảng cách tới cận dưới của CP-SAT (nếu CP-SAT chứng minh tối ưu thì hai cột trùng ý nghĩa). Nguồn: results/tables/T06c_cpsat_long.csv.",
+   "width_frac": 1.0,
+   "font_size": 18
+  },
+  {
+   "type": "p",
+   "text": "**CP-SAT chạy dài.** Vì cận dưới ở 60 s quá lỏng, đề tài chạy thêm CP-SAT 300 s × 8 luồng trên 6 cửa sổ nhỏ (n = 25 và 50; Bảng 4.8). CP-SAT chứng minh tối ưu được 2/6 cửa sổ; trên các cửa sổ này SA tìm đúng nghiệm tối ưu ở 100% số seed và GA ở 100%, khoảng cách trung bình của SA tới tối ưu là 0.00%. Ở 4 cửa sổ còn lại, cận dưới vẫn cách nghiệm 53–92% dù chạy lâu gấp 5 lần, trong khi SA chỉ kém nghiệm tốt nhất biết được 0.13% (trung bình). Cận dưới yếu là giới hạn của nới lỏng Cumulative với mục tiêu tổng, không phải của SA; muốn đo khoảng cách tối ưu ở n lớn cần cận mạnh hơn (Mục 5.4).",
+   "noindent": false
+  },
+  {
    "type": "h2",
    "text": "4.11 Diễn giải nghiệm: ràng buộc nào active và vì sao GA/SA tốt hơn"
   },
@@ -1519,7 +1621,7 @@
    "items": [
     "**CH1:** Trên 10 cửa sổ thật (n = 100), SA và GA giảm thời gian chờ trung bình 29.8% và 28.4% so với luật online mạnh nhất (SAF online), SA giảm 27.9% so với luật tốt nhất chọn riêng cho từng cửa sổ (thắng 10/10, Holm p = 0.027); so với SAF + backfill (cùng bộ giải mã) là 40.8% và 39.6%, so với FIFO + backfill là 57%. Mọi nghiệm đều khả thi. Vì GA/SA biết trước job đến trong cửa sổ, mức giảm so với luật online là cận trên của lợi ích khi chạy thật.",
     "**CH2:** CP-SAT 60 s × 8 luồng chỉ tốt hơn SA 0.6% (có ý nghĩa thống kê nhưng nhỏ về mặt thực tế, tốt hơn ở 8/10 instance) với chi phí CPU gấp khoảng 1,000 lần, và không chứng minh được tối ưu ở n = 100. Khi cùng thời gian, GA/SA vượt CP-SAT rõ rệt.",
-    "**CH3:** SA hội tụ nhanh nhất (vượt GA sau khoảng 200 đánh giá), CV giữa các seed khoảng 2.6%. Chi phí tăng ~O(n^{2}) và vẫn vài giây ở n = 400; ở cùng ngân sách, lợi ích so với SAF còn tăng theo n (SA/SAF = 0.84 ở n nhỏ nhất, 0.36 ở n = 400). GA/SA tìm đúng nghiệm tối ưu trên các instance nhỏ được CP-SAT chứng minh. Ở n ≥ 200 cần tăng ngân sách để theo kịp CP-SAT.",
+    "**CH3:** SA hội tụ nhanh nhất (vượt GA sau khoảng 200 đánh giá), CV giữa các seed khoảng 2.6%. Chi phí tăng ~O(n^{2}) và vẫn vài giây ở n = 400; ở cùng ngân sách, lợi ích so với SAF còn tăng theo n (SA/SAF = 0.84 ở n nhỏ nhất, 0.36 ở n = 400). CP-SAT chạy 300 s chứng minh tối ưu 2/6 cửa sổ n ≤ 50 và SA tìm đúng tối ưu ở 100% số seed trên các cửa sổ đó. Ở n ≥ 200 cần tăng ngân sách để theo kịp CP-SAT.",
     "**CH4:** Lợi ích được giữ trên pool T4/P100 mà không cần chỉnh lại tham số (kể cả so với luật online), và SA có chờ trung bình thấp nhất ở mọi mức năng lực κ = 0.3–0.9 (lợi thế nhỏ khi κ = 0.9). Lợi ích giảm khi sai số dự báo thời lượng tăng: SA vẫn tốt hơn SAF + backfill dùng cùng thông tin sai, nhưng ở σ = 1 thì SAF online (0.90) đã tốt hơn SA (0.95) – luật online bền hơn với dự báo sai.",
     "**CH5:** Có đánh đổi rõ giữa chờ trung bình và chờ lớn nhất. ε-constraint cho phép người vận hành chọn điểm cân bằng; trong nhiều trường hợp, GA/SA cải thiện **đồng thời** cả hai chỉ số so với SAF."
    ]
@@ -1536,7 +1638,7 @@
     "Pool GPU đồng nhất, chưa có ràng buộc đặt job lên máy (8 GPU/máy), topo mạng, GPU khác loại trong cùng pool.",
     "Mục tiêu coi mọi job như nhau; chưa có trọng số ưu tiên, hạn chót hay công bằng theo người dùng.",
     "Năng lực G được chuẩn hóa theo κ; dữ liệu đến từ một công ty và một giai đoạn.",
-    "Cận dưới của CP-SAT lỏng nên chưa xác định được khoảng cách tối ưu thật sự ở n ≥ 100."
+    "Cận dưới của CP-SAT lỏng nên chưa xác định được khoảng cách tối ưu thật sự ở n ≥ 25."
    ]
   },
   {
@@ -1664,7 +1766,7 @@
     [
      "Mở rộng n = 25–400",
      "04_scalability.py",
-     "510",
+     "516",
      "scale_meta.csv, scale_cpsat.csv, scale_cpsat_long.csv"
     ],
     [
@@ -1694,7 +1796,7 @@
     [
      "**Tổng**",
      "",
-     "**7,958**",
+     "**7,964**",
      ""
     ]
    ],

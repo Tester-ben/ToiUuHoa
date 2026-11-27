@@ -617,8 +617,9 @@ def cpsat_long(scale_df: pd.DataFrame):
             "cp_long_gap_pct": 100 * (r.avg_wait_h - lb) / r.avg_wait_h if r.avg_wait_h > 0 else 0.0,
             "cp60_wait_h": float(cp60.iloc[0]) if len(cp60) else np.nan,
             "sa_mean_h": sa.mean(), "ga_mean_h": ga.mean(),
-            "sa_gap_to_best_pct": 100 * (sa.mean() - ub) / ub if ub > 0 else 0.0,
-            "sa_gap_to_bound_pct": 100 * (sa.mean() - lb) / sa.mean() if sa.mean() > 0 else 0.0,
+            # max(0, ·) và làm tròn: loại nhiễu dấu phẩy động (~1e-14) khi SA trùng đúng nghiệm tốt nhất
+            "sa_gap_to_best_pct": max(0.0, round(100 * (sa.mean() - ub) / ub, 9)) if ub > 0 else 0.0,
+            "sa_gap_to_bound_pct": max(0.0, round(100 * (sa.mean() - lb) / sa.mean(), 9)) if sa.mean() > 0 else 0.0,
             "sa_hit_opt": float(np.mean(np.abs(sa.to_numpy() - r.avg_wait_h) < 1e-9)) if opt else np.nan,
             "ga_hit_opt": float(np.mean(np.abs(ga.to_numpy() - r.avg_wait_h) < 1e-9)) if opt else np.nan,
         })
