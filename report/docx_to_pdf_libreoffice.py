@@ -8,21 +8,36 @@ Liberation Serif, Calibri → Carlito, Cambria → Caladea, Consolas → JetBrai
 Trang bìa của báo cáo được canh toạ độ theo Word nên LibreOffice dàn dòng hơi khác. Nếu bìa không đổi, có thể giữ trang
 bìa từ một bản PDF do Word xuất trước đó:  --keep-cover-from <file.pdf>  (cần PyMuPDF).
 
-Chạy (cần LibreOffice; dùng python hệ thống có module `uno`, ví dụ /usr/bin/python3 trên Ubuntu):
-    /usr/bin/python3 report/docx_to_pdf_libreoffice.py report/BaoCao_DoAn_ToiUuHoa_LapLichGPU.docx
-    /usr/bin/python3 report/docx_to_pdf_libreoffice.py slides/Slide_DoAn_ToiUuHoa_LapLichGPU.pptx
+Chạy (cần LibreOffice và một python có module `uno`):
+  Linux (Ubuntu):  /usr/bin/python3 report/docx_to_pdf_libreoffice.py report/BaoCao_DoAn_ToiUuHoa_LapLichGPU.docx
+  macOS:           /Applications/LibreOffice.app/Contents/Resources/python report/docx_to_pdf_libreoffice.py \
+                       report/BaoCao_DoAn_ToiUuHoa_LapLichGPU.docx slides/Slide_DoAn_ToiUuHoa_LapLichGPU.pptx
 """
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-import uno  # noqa: F401  (python của LibreOffice / python3-uno)
-from com.sun.star.beans import PropertyValue
+try:
+    import uno  # noqa: F401  (python của LibreOffice / python3-uno)
+    from com.sun.star.beans import PropertyValue
+except ImportError:
+    sys.exit("Thiếu module 'uno'. Linux: chạy bằng /usr/bin/python3 (gói python3-uno). macOS: chạy bằng "
+             "/Applications/LibreOffice.app/Contents/Resources/python")
+
+
+def _soffice() -> str:
+    """Đường dẫn LibreOffice: trong PATH (Linux) hoặc trong /Applications (macOS)."""
+    for cand in (shutil.which("soffice"), shutil.which("libreoffice"),
+                 "/Applications/LibreOffice.app/Contents/MacOS/soffice"):
+        if cand and Path(cand).exists():
+            return cand
+    sys.exit("Không tìm thấy LibreOffice (soffice). Cài LibreOffice rồi chạy lại.")
 
 
 FONTS_CONF = """<?xml version="1.0"?>
@@ -51,7 +66,7 @@ def convert(src: Path) -> Path:
     fc = profile / "fonts.conf"
     fc.write_text(FONTS_CONF, encoding="utf-8")
     env = {**os.environ, "FONTCONFIG_FILE": str(fc)}
-    proc = subprocess.Popen(["soffice", "--headless", "--invisible", "--nologo", "--norestore",
+    proc = subprocess.Popen([_soffice(), "--headless", "--invisible", "--nologo", "--norestore",
                              f"-env:UserInstallation=file://{profile}",
                              f"--accept=pipe,name={pipe};urp;StarOffice.ComponentContext"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)

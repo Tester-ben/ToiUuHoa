@@ -91,7 +91,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Linux/macOS:
+Linux/macOS (macOS: cài Python bằng `brew install python@3.12` nếu máy chưa có; Python mặc định của macOS quá cũ):
 
 ```bash
 python3.12 -m venv .venv
@@ -154,7 +154,9 @@ node slides\build_slides.js
 powershell -ExecutionPolicy Bypass -File slides\pptx_to_pdf.ps1 slides\Slide_DoAn_ToiUuHoa_LapLichGPU.pptx
 ```
 
-Trên Linux/macOS (cần LibreOffice để xuất PDF):
+Trên Linux/macOS (cần LibreOffice để xuất PDF; trên macOS thay `/usr/bin/python3` ở lệnh xuất PDF bằng
+`/Applications/LibreOffice.app/Contents/Resources/python`, hoặc mở file .docx/.pptx bằng Word/PowerPoint rồi
+"Save as PDF"):
 
 ```bash
 .venv/bin/python -X utf8 report/build_report.py && node report/build_docx.js && NODE_PATH=slides/node_modules node slides/build_slides.js
