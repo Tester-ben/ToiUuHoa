@@ -13,12 +13,14 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import numpy as np
 import pandas as pd
 
-from .algorithms import (GAConfig, SAConfig, evaluate_order, rule_order, run_cpsat, run_ga,
+from .algorithms import (GAConfig, SAConfig, evaluate_order, online_schedule, rule_order, run_cpsat, run_ga,
                          run_random_search, run_sa)
 from .core import check_feasibility, schedule_metrics
 from .instance import load_instance
 
 DETERMINISTIC = {"FIFO-strict", "FIFO", "SJF", "SAF"}
+# Baseline online tham lam (không giữ chỗ, không biết job tương lai) – xem algorithms.online_schedule
+ONLINE = {"FIFO-online", "SJF-online", "SAF-online"}
 
 
 def noisy_durations(p: np.ndarray, sigma: float, seed: int) -> np.ndarray:
@@ -48,8 +50,15 @@ def run_one(task: dict) -> dict:
 
     hist = None
     extra = {}
+    S_direct = None  # lịch đã có sẵn (không cần giải mã lại bằng SGS)
     t0 = time.perf_counter()
-    if method in DETERMINISTIC:
+    if method in ONLINE:
+        # ưu tiên theo p_est (nếu có nhiễu) nhưng thực thi với thời lượng thật -> mô phỏng online thật sự
+        S_direct = online_schedule(inst, method.split("-")[0], p_est)
+        runtime = time.perf_counter() - t0
+        evals = 1
+        strict = False
+    elif method in DETERMINISTIC:
         rule = "FIFO" if method == "FIFO-strict" else method
         order = rule_order(inst, rule, p_est)
         strict = method == "FIFO-strict"
@@ -93,7 +102,9 @@ def run_one(task: dict) -> dict:
         raise ValueError(method)
 
     # Đánh giá với thời lượng THẬT
-    if method == "CPSAT" and p_est is None:
+    if S_direct is not None:
+        S = S_direct
+    elif method == "CPSAT" and p_est is None:
         S = res["S"]  # lịch CP-SAT dùng trực tiếp
     else:
         S, _ = evaluate_order(inst, order, strict)
@@ -129,6 +140,7 @@ def warmup() -> None:
     run_ga(inst, GAConfig(pop_size=6, elite=1), 30, 0, 10)
     run_sa(inst, SAConfig(), 30, 0, 10)
     run_random_search(inst, 30, 0, 10)
+    online_schedule(inst, "SAF")
 
 
 def run_tasks(tasks: list[dict], workers: int = 6, desc: str = "") -> tuple[pd.DataFrame, pd.DataFrame]:

@@ -213,8 +213,9 @@ bullets(s, [
   [{ text: "FIFO không backfill: ", bold: true }, { text: "chính sách ngây thơ" }],
   [{ text: "FIFO + backfill: ", bold: true }, { text: "thực hành phổ biến (Slurm)" }],
   [{ text: "SJF + backfill: ", bold: true }, { text: "job ngắn trước (luật Smith)" }],
-  [{ text: "SAF + backfill: ", bold: true }, { text: "diện tích p·g nhỏ trước – baseline mạnh nhất" }],
-], 0.75, 1.72, 3.9, 3.2, 13.5);
+  [{ text: "SAF + backfill: ", bold: true }, { text: "diện tích p·g nhỏ trước (tốt nhất nhóm SGS)" }],
+  [{ text: "FIFO/SJF/SAF online: ", bold: true }, { text: "chỉ xếp job đã đến, chạy ngay job vừa GPU – sát thực tế, mạnh hơn" }],
+], 0.75, 1.72, 3.9, 3.2, 12.5);
 card(s, 5.0, 1.1, 4.5, 3.95);
 s.addText("Tối ưu (cùng ngân sách 20,000 đánh giá)", { x: 5.2, y: 1.2, w: 4.1, h: 0.4, fontSize: 15, bold: true, color: C.text2, margin: 0, isTextBox: true });
 bullets(s, [
@@ -229,7 +230,7 @@ s.addNotes("2 phút: vì sao chọn mỗi phương pháp. Tham số GA/SA đư�
 s = content("Thiết kế thực nghiệm công bằng", "Phương pháp");
 const checks = [
   ["1", "Không rò rỉ", "Chỉnh tham số trên 5 cửa sổ tune (ngày 6–20); test 10 cửa sổ (ngày 21–67)"],
-  ["2", "Cùng điều kiện", "Cùng instance, cùng bộ giải mã SGS, cùng metric, cùng máy"],
+  ["2", "Baseline mạnh", "Cùng instance, SGS, metric; so với cả luật online và luật tốt nhất từng cửa sổ"],
   ["3", "Cùng ngân sách", "RS/GA/SA: 20,000 lần đánh giá; CP-SAT: 60 s và \"cùng thời gian\""],
   ["4", "Nhiều seed", "20 seed/instance; Wilcoxon ghép cặp + hiệu chỉnh Holm"],
   ["5", "Kiểm tra nghiệm", "Hàm kiểm tra ràng buộc độc lập với bộ giải mã cho mọi lịch"],
@@ -246,13 +247,13 @@ s.addNotes("2 phút: 6 nguyên tắc so sánh công bằng theo đúng hướng 
 
 // ================================================================== 8. Kết quả chính
 pres.addSection({ title: "Kết quả" });
-s = content(`Kết quả: SA giảm ${Math.round(M.SA.red_saf)}% thời gian chờ so với SAF`, "Kết quả");
+s = content(`Kết quả: SA giảm ${Math.round(M.SA.red_on)}% chờ so với SAF online`, "Kết quả");
 img(s, FIG("F03_main_dotplot.png"), 0.4, 1.0, 5.9, 4.15, "Kết quả chính");
 card(s, 6.5, 1.05, 3.0, 4.05);
-stat(s, 6.7, 1.1, 2.6, `−${f1(M.SA.red_saf)}%`, `chờ TB của SA so với SAF + backfill (GA: −${f1(M.GA.red_saf)}%)`, C.accent2);
-stat(s, 6.7, 2.45, 2.6, `−${Math.round(M.SA.red_fifo)}%`, `so với FIFO + backfill (${f1(M.FIFO.wait_min)} → ${f1(M.SA.wait_min)} phút)`, C.accent1);
+stat(s, 6.7, 1.1, 2.6, `−${f1(M.SA.red_on)}%`, `so với SAF online (GA: −${f1(M.GA.red_on)}%); thắng ${M.SA.wins_best}/10 cả luật tốt nhất từng cửa sổ`, C.accent2);
+stat(s, 6.7, 2.45, 2.6, `−${f1(M.SA.red_saf)}%`, `so với SAF + backfill; −${Math.round(M.SA.red_fifo)}% so với FIFO + backfill`, C.accent1);
 stat(s, 6.7, 3.8, 2.6, `${f2(M.SA.runtime)} s`, "mỗi lần chạy · 100% lịch khả thi", C.accent3);
-s.addNotes("Kết quả chính trên 10 cửa sổ test, n = 100 job. SA và GA vượt mọi luật trên cả 10/10 instance. Random Search cũng vượt SAF nhờ bộ giải mã tốt.");
+s.addNotes(`Kết quả chính trên 10 cửa sổ test, n = 100 job. Baseline mạnh nhất là luật online SAF (chỉ xếp job đã đến): SA vẫn giảm ${f1(M.SA.red_on)}% và thắng 10/10. So với SAF + backfill (cùng bộ giải mã SGS) là ${f1(M.SA.red_saf)}%. Lưu ý: SA lập lịch offline (biết trước job đến trong cửa sổ) nên con số so với luật online là cận trên.`);
 
 // ================================================================== 9. Ổn định & thống kê
 s = content("Ổn định qua seed và ý nghĩa thống kê", "Kết quả");
@@ -261,8 +262,9 @@ const rows = [
   [{ text: "So sánh", options: { bold: true, fill: { color: "D9E2F3" } } }, { text: "Thắng", options: { bold: true, fill: { color: "D9E2F3" } } },
    { text: "p (Holm)", options: { bold: true, fill: { color: "D9E2F3" } } }],
 ];
-[["GA vs SAF + backfill", "GA vs SAF"], ["SA vs SAF + backfill", "SA vs SAF"], ["SA vs GA", "SA vs GA"],
- ["GA vs Random Search", "GA vs RS"], ["CP-SAT (60 s) vs SA", "CP-SAT 60s vs SA"], ["GA vs CP-SAT (cùng thời gian)", "GA vs CP-SAT (=t)"]]
+[["SA vs SAF online", "SA vs SAF onl."], ["GA vs SAF online", "GA vs SAF onl."],
+ ["SA vs Luật tốt nhất (từng instance)", "SA vs luật tốt nhất"], ["SA vs GA", "SA vs GA"],
+ ["CP-SAT (60 s) vs SA", "CP-SAT 60s vs SA"], ["GA vs CP-SAT (cùng thời gian)", "GA vs CP-SAT (=t)"]]
   .forEach(([k, lab]) => { const t = T(k); rows.push([lab, `${t.wins}/10`, pfmt(t.p_holm)]); });
 s.addTable(rows, { x: 6.15, y: 1.05, w: 3.35, colW: [1.75, 0.65, 0.95], fontSize: 12, color: "1A1A1A",
   border: { type: "solid", pt: 0.75, color: "C9D3E0" }, valign: "middle", rowH: 0.36 });
@@ -295,11 +297,15 @@ s.addNotes("Giải thích output: constraint nào active, vì sao nghiệm tốt
 s = content("Robustness và tổng quát hóa", "Kết quả");
 img(s, FIG("F11_robustness.png"), 0.4, 1.0, 9.2, 2.95, "Robustness");
 const gen = (D.T07_generalization || []);
-const gv = (pool, m) => { const r = gen.find((x) => x.pool === pool && x.mkey === m); return r ? r.mean : null; };
+const gv = (pool, m, col = "mean") => { const r = gen.find((x) => x.pool === pool && x.mkey === m); return r ? r[col] : null; };
+const nz = D.T08a_robust_noise || [];
+const nv = (sg, m) => { const r = nz.find((x) => x.sigma === sg && x.method === m); return r ? r.mean : null; };
+const cap = D.T08b_robust_capacity || [];
+const cv9 = cap.find((x) => x.kappa === 0.9 && x.method === "SA") || {};
 bullets(s, [
-  [{ text: "Sai số dự báo thời lượng: ", bold: true }, { text: "lợi ích giảm dần nhưng SA vẫn tốt hơn SAF dùng cùng thông tin sai; FIFO không đổi." }],
-  [{ text: "Mọi mức tải κ = 0.3–0.9: ", bold: true }, { text: "GA/SA tốt nhất; thứ hạng giữa các luật đảo chiều theo tải." }],
-  [{ text: "Pool khác (không chỉnh lại tham số): ", bold: true }, { text: `SA/SAF = ${f2(gv("T4", "SA"))} (T4), ${f2(gv("P100", "SA"))} (P100).` }],
+  [{ text: "Sai số dự báo: ", bold: true }, { text: `lợi ích giảm dần; ở σ = 1 luật SAF online (${f2(nv(1.0, "SAF-online"))}) đã tốt hơn SA (${f2(nv(1.0, "SA"))}) → cần dự báo thời lượng tốt.` }],
+  [{ text: "Mọi mức tải κ = 0.3–0.9: ", bold: true }, { text: `SA có chờ TB thấp nhất; khi gần đủ GPU (κ = 0.9) chỉ thắng SAF online ${cv9.thang_SAF_online == null ? "–" : cv9.thang_SAF_online}/10 cửa sổ.` }],
+  [{ text: "Pool khác (không chỉnh lại tham số): ", bold: true }, { text: `SA/SAF online = ${f2(gv("T4", "SA", "ratio_safon"))} (T4), ${f2(gv("P100", "SA", "ratio_safon"))} (P100).` }],
 ], 0.5, 4.05, 9.0, 1.15, 12.5);
 s.addNotes("Tổng quát hóa sang pool T4 (suy luận) và P100; robustness với sai số dự báo và độ chặt ràng buộc năng lực.");
 
@@ -321,11 +327,15 @@ const scv = (n, m) => { const r = sc.find((x) => x.n === n && x.mkey === m); ret
 const tim = D.timing_sequential || [];
 const tv = (n, m) => { const r = tim.find((x) => x.n === n && x.method === m); return r ? r.runtime_s_median : null; };
 const cpb = D.T06b_scalability_cpsat || [];
-const cpOpt = cpb.filter((r) => r.cp_optimal > 0).map((r) => `n = ${r.n}: ${r.cp_optimal}/3`).join(", ");
+const cpl = D.T06c_cpsat_long || [];
+const cplOpt = cpl.filter((r) => r.cp_status === "OPTIMAL");
+const cplHit = cplOpt.length ? cplOpt.reduce((a, r) => a + r.sa_hit_opt, 0) / cplOpt.length : null;
+const cplTxt = cpl.length ? `CP-SAT ${cpl[0].time_limit_s} s chứng minh tối ưu ${cplOpt.length}/${cpl.length} cửa sổ n ≤ 50` +
+  (cplHit == null ? "" : `, SA đúng tối ưu ở ${Math.round(100 * cplHit)}% seed`) : "";
 bullets(s, [
   `**Chi phí ~O(n²):** một lần chạy SA ${f2(tv(25, "SA"))} s (n = 25) → ${f2(tv(400, "SA"))} s (n = 400), đo tuần tự 1 lõi.`,
   `**Cùng ngân sách 20k, lợi ích tăng theo n:** SA/SAF = ${f2(scv(25, "SA"))} (n = 25) → ${f2(scv(400, "SA"))} (n = 400); khoảng cách với RS rộng dần.`,
-  `**So với CP-SAT 60 s:** CP-SAT chứng minh tối ưu ${cpOpt || "không instance nào"} – SA tìm đúng tối ưu ở ${D.sa_opt_hit == null ? "–" : Math.round(100 * D.sa_opt_hit)}% seed; SA ≈ CP-SAT đến n = 100, ở n ≥ 200 cần tăng ngân sách (SA/CP-SAT = ${f2((D.sa_vs_cpsat_by_n || {})["400"])} ở n = 400).`,
+  `**So với CP-SAT:** ${cplTxt || "–"}; SA ≈ CP-SAT 60 s đến n = 100, ở n ≥ 200 cần tăng ngân sách (SA/CP-SAT = ${f2((D.sa_vs_cpsat_by_n || {})["400"])} ở n = 400).`,
 ], 0.5, 4.05, 9.0, 1.15, 12.5);
 s.addNotes("Khả năng mở rộng: runtime theo n (log-log) và chất lượng ở ngân sách cố định.");
 
@@ -338,12 +348,19 @@ const okKeys = new Set(tr.filter((r) => r.method === "CPSAT-eps" && (r.status ==
   .map((r) => `${r.instance}|${r.eps_frac}`));
 const gaEps = tr.filter((r) => r.method === "GA" && r.eps_frac != null && okKeys.has(`${r.instance}|${r.eps_frac}`));
 const feas = gaEps.length ? gaEps.reduce((a, r) => a + r.feasible_rate, 0) / gaEps.length : null;
+// mức giảm chờ TB khi tối ưu theo thứ tự (ε = W*_max) so với nghiệm min-max thuần
+const lexRed = [...new Set(tr.map((r) => r.instance))].map((inst) => {
+  const mm = tr.find((r) => r.instance === inst && r.method === "CPSAT-minmax");
+  const e0 = tr.find((r) => r.instance === inst && r.method === "CPSAT-eps" && r.eps_frac === 0);
+  return mm && e0 && e0.avg_wait_h != null ? 100 * (1 - e0.avg_wait_h / mm.avg_wait_h) : null;
+}).filter((x) => x != null);
 bullets(s, [
-  "**Mô hình:** min chờ TB  s.t.  W_{j} ≤ ε ∀j; quét ε → mặt Pareto. GA xử lý bằng hàm phạt (μ = 20), CP-SAT bằng ràng buộc cứng.",
-  `**Kết quả:** siết ε → chờ max giảm, chờ TB tăng mạnh; GA thỏa ràng buộc ở ${feas == null ? "–" : Math.round(100 * feas)}% lần chạy (cấu hình khả thi)` +
-    (nInf ? `; CP-SAT chứng minh không khả thi ở ${nInf} mức ε quá chặt.` : "."),
-  `**Quyết định cho vận hành:** chọn ε theo SLA chống bỏ đói; ngay cả không ràng buộc, chờ max TB của SA (${f1(M.SA.maxwait_h)} giờ) đã thấp hơn SAF (${f1(M.SAF.maxwait_h)} giờ).`,
-], 0.5, 4.05, 9.0, 1.15, 12.5);
+  "**Mô hình:** min chờ TB  s.t.  W_{j} ≤ ε ∀j; ε neo giữa W*_{max} (CP-SAT min chờ-max) và chờ-max của SAF → mọi mức ε khả thi.",
+  `**Kết quả:** siết ε → chờ max giảm, chờ TB tăng; GA + hàm phạt thỏa ε ở ${feas == null ? "–" : Math.round(100 * feas)}% lần chạy` +
+    (nInf ? `; CP-SAT chứng minh không khả thi ở ${nInf} mức ε.` :
+      (lexRed.length ? `; ở ε = W*_{max}, CP-SAT giảm chờ TB ${Math.round(Math.min(...lexRed))}–${Math.round(Math.max(...lexRed))}% so với nghiệm min-max thuần.` : ".")),
+  `**Quyết định:** chọn ε theo SLA; không ràng buộc, chờ max TB của SA (${f1(M.SA.maxwait_h)} giờ) đã thấp hơn SAF (${f1(M.SAF.maxwait_h)} giờ).`,
+], 0.5, 4.05, 9.0, 1.15, 12);
 s.addNotes("Trade-off giữa hiệu quả (chờ trung bình) và công bằng (chờ lớn nhất). Ràng buộc công bằng active khi ε nhỏ.");
 
 // ================================================================== 16. Kết luận
@@ -351,9 +368,9 @@ pres.addSection({ title: "Kết luận" });
 s = pres.addSlide({ masterName: "CLOSING_DARK", sectionTitle: "Kết luận" });
 s.addText("Kết luận và quyết định", { placeholder: "title" });
 const cl = [
-  ["Bằng chứng", `SA: −${f1(M.SA.red_saf)}% chờ so với luật tốt nhất, −${Math.round(M.SA.red_fifo)}% so với FIFO, < 1 s; ổn định, giữ trên pool khác.`],
-  ["Quyết định", "Triển khai SA (hoặc leo đồi) làm bộ tái tối ưu hàng đợi định kỳ trên SAF + backfill khi cụm nghẽn; CP-SAT để đối chiếu offline."],
-  ["Hạn chế", "Offline (biết trước job đến), pool đồng nhất, chưa đặt job theo máy; lợi ích phụ thuộc chất lượng dự báo thời lượng."],
+  ["Bằng chứng", `SA: −${f1(M.SA.red_on)}% chờ so với luật online tốt nhất (−${f1(M.SA.red_saf)}% so với SAF + backfill), < 1 s, thắng 10/10; ổn định, giữ trên pool khác.`],
+  ["Quyết định", "Dùng SA (hoặc leo đồi) tái tối ưu hàng đợi định kỳ khi cụm nghẽn và có dự báo thời lượng tốt; dự báo kém thì dùng SAF online. CP-SAT để đối chiếu."],
+  ["Hạn chế", "Offline (biết trước job đến) → lợi ích là cận trên; ở σ = 1 SAF online thắng SA; pool đồng nhất, chưa đặt job theo máy."],
   ["Hướng phát triển", "Online rolling-horizon, kết hợp mô hình dự báo, ràng buộc đặt máy/GPU khác loại, đa mục tiêu NSGA-II."],
 ];
 cl.forEach(([h, t], i) => {
@@ -370,7 +387,7 @@ if (fs.existsSync(path.join(ROOT, "demo", "demo_output.png"))) img(s, path.join(
 bullets(s, [
   [{ text: "1. ", bold: true }, { text: "streamlit run demo/app.py (offline, dữ liệu đã sinh sẵn)" }],
   [{ text: "2. ", bold: true }, { text: "Chọn cửa sổ dữ liệu thật và năng lực G – giảm G để siết ràng buộc" }],
-  [{ text: "3. ", bold: true }, { text: "Chạy FIFO/SAF và GA/SA/CP-SAT → bảng chỉ số + kiểm tra khả thi" }],
+  [{ text: "3. ", bold: true }, { text: "Chạy FIFO/SAF (+ backfill và online) và GA/SA/CP-SAT → bảng chỉ số + kiểm tra khả thi" }],
   [{ text: "4. ", bold: true }, { text: "Xem hội tụ, hồ sơ GPU (ràng buộc active), timeline job" }],
   [{ text: "Dự phòng: ", bold: true }, { text: "python demo/quick_demo.py (~10 s, không cần giao diện)" }],
 ], 0.5, 1.1, 3.95, 3.9, 13.5, { plain: true });

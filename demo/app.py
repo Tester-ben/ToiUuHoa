@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from gpusched import viz  # noqa: E402
-from gpusched.algorithms import (GAConfig, SAConfig, evaluate_order, rule_order, run_cpsat, run_ga,  # noqa: E402
+from gpusched.algorithms import (GAConfig, SAConfig, evaluate_order, online_schedule, rule_order, run_cpsat, run_ga,  # noqa: E402
                                  run_random_search, run_sa)
 from gpusched.core import check_feasibility, schedule_metrics, usage_profile  # noqa: E402
 from gpusched.instance import load_instance, manifest  # noqa: E402
@@ -56,8 +56,11 @@ with st.sidebar:
     inst = inst.with_cap(G * 100)
     st.header("2. Phương pháp")
     methods = st.multiselect("Chạy", ["FIFO (không backfill)", "FIFO + backfill", "SJF + backfill",
-                                      "SAF + backfill", "Random Search", "GA", "SA", "CP-SAT"],
-                             default=["FIFO + backfill", "SAF + backfill", "Random Search", "GA", "SA"])
+                                      "SAF + backfill", "FIFO online", "SJF online", "SAF online",
+                                      "Random Search", "GA", "SA", "CP-SAT"],
+                             default=["FIFO + backfill", "SAF + backfill", "SAF online", "Random Search", "GA", "SA"],
+                             help="Luật 'online' chỉ xếp các job đã đến và chạy ngay job vừa GPU trống (như bộ lập "
+                                  "lịch thật); luật '+ backfill' xếp cả cửa sổ qua bộ giải mã SGS.")
     budget = st.select_slider("Ngân sách (số lần đánh giá)", options=[1000, 2500, 5000, 10000, 20000, 40000],
                               value=10000)
     seed = st.number_input("Seed", 0, 999, 0)
@@ -79,6 +82,9 @@ if run:
             rt = 0.0
         elif m in ("FIFO + backfill", "SJF + backfill", "SAF + backfill"):
             S, _ = evaluate_order(inst, rule_order(inst, m.split(" ")[0]))
+            rt = 0.0
+        elif m in ("FIFO online", "SJF online", "SAF online"):
+            S = online_schedule(inst, m.split(" ")[0])
             rt = 0.0
         elif m == "Random Search":
             res = run_random_search(inst, budget, int(seed))

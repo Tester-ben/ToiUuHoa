@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 
-from .core import (eval_population, make_offspring, objective, sa_core, sgs_schedule)
+from .core import (eval_population, make_offspring, objective, online_list_schedule, sa_core, sgs_schedule)
 from .instance import Instance
 
 # ----------------------------------------------------------------------------------------
@@ -33,6 +33,14 @@ def rule_order(inst: Instance, rule: str, p_est: np.ndarray | None = None) -> np
     else:
         raise ValueError(rule)
     return np.lexsort(keys).astype(np.int64)
+
+
+def online_schedule(inst: Instance, rule: str, p_est: np.ndarray | None = None) -> np.ndarray:
+    """Baseline ONLINE tham lam: luật `rule` chỉ xếp hạng các job ĐÃ ĐẾN; job nào vừa số GPU còn trống thì
+    chạy ngay (không giữ chỗ, không biết job tương lai). p_est (nếu có) chỉ dùng để xếp ưu tiên SJF/SAF;
+    job luôn chạy với thời lượng THẬT inst.p. Trả về mảng thời điểm bắt đầu S."""
+    order = rule_order(inst, rule, p_est)
+    return online_list_schedule(order, inst.r, inst.p, inst.g, inst.cap)
 
 
 def evaluate_order(inst: Instance, order: np.ndarray, strict: bool = False):

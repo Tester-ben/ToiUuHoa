@@ -26,25 +26,46 @@ COLOR = {
     "FIFO": "#b2b1aa",
     "SJF": "#94938c",
     "SAF": "#6f6e69",
+    # baseline online tham lam (không giữ chỗ, không biết job tương lai): họ màu tím nhạt
+    "FIFO-online": "#cdbfe3",
+    "SJF-online": "#a991d1",
+    "SAF-online": "#7656b3",
+    "BEST-RULE": "#3d2a66",
 }
 LABEL = {
     "FIFO-strict": "FIFO (không backfill)",
     "FIFO": "FIFO + backfill",
     "SJF": "SJF + backfill",
     "SAF": "SAF + backfill",
+    "FIFO-online": "FIFO online",
+    "SJF-online": "SJF online",
+    "SAF-online": "SAF online",
+    "BEST-RULE": "Luật tốt nhất (từng instance)",
     "RS": "Random Search",
     "GA": "GA",
     "SA": "SA",
     "CPSAT-eqtime": "CP-SAT (cùng thời gian)",
     "CPSAT-60s": "CP-SAT (60 s)",
 }
-ORDER = ["FIFO-strict", "FIFO", "SJF", "SAF", "RS", "GA", "SA", "CPSAT-eqtime", "CPSAT-60s"]
+ORDER = ["FIFO-strict", "FIFO", "SJF", "SAF", "FIFO-online", "SJF-online", "SAF-online", "BEST-RULE",
+         "RS", "GA", "SA", "CPSAT-eqtime", "CPSAT-60s"]
+# Mọi luật điều phối (tất định); BEST-RULE = luật tốt nhất trong số này, chọn SAU khi biết kết quả từng instance
+RULES_ALL = ["FIFO-strict", "FIFO", "SJF", "SAF", "FIFO-online", "SJF-online", "SAF-online"]
 GPU_COLOR = {"V100": "#2a78d6", "T4": "#eb6834", "P100": "#1baf7a"}
+
+
+def _font_family() -> list[str]:
+    """Segoe UI (Windows) -> Inter -> DejaVu Sans (luôn có sẵn trong matplotlib); chỉ giữ font đã cài để
+    matplotlib không in cảnh báo 'findfont' trên Linux/macOS."""
+    from matplotlib import font_manager
+    have = {f.name for f in font_manager.fontManager.ttflist}
+    fam = [f for f in ("Segoe UI", "Inter", "DejaVu Sans") if f in have]
+    return fam or ["DejaVu Sans"]
 
 
 def setup():
     plt.rcParams.update({
-        "font.family": ["Segoe UI", "DejaVu Sans"],
+        "font.family": _font_family(),
         "font.size": 9.5,
         "axes.edgecolor": AXIS,
         "axes.linewidth": 0.8,

@@ -3,7 +3,8 @@
     python demo/quick_demo.py                     # instance test mặc định
     python demo/quick_demo.py test_V100_n100_d28 60   # chọn instance và số GPU G
 
-In bảng so sánh FIFO / SJF / SAF / RS / GA / SA, kiểm tra ràng buộc và lưu hình demo/demo_output.png
+In bảng so sánh FIFO / SJF / SAF (+ backfill), SAF online / RS / GA / SA, kiểm tra ràng buộc và lưu hình
+demo/demo_output.png
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from gpusched import viz  # noqa: E402
-from gpusched.algorithms import (GAConfig, SAConfig, evaluate_order, rule_order, run_ga,  # noqa: E402
+from gpusched.algorithms import (GAConfig, SAConfig, evaluate_order, online_schedule, rule_order, run_ga,  # noqa: E402
                                  run_random_search, run_sa)
 from gpusched.core import check_feasibility, schedule_metrics, usage_profile  # noqa: E402
 from gpusched.instance import instances_of, load_instance  # noqa: E402
@@ -38,6 +39,7 @@ def main():
     results, curves = {}, {}
     for rule in ["FIFO", "SJF", "SAF"]:
         results[rule] = evaluate_order(inst, rule_order(inst, rule))[0]
+    results["SAF-onl"] = online_schedule(inst, "SAF")  # luật online: chỉ xếp các job đã đến
     for lab, fn in [("RS", lambda: run_random_search(inst, budget, 0)),
                     ("GA", lambda: run_ga(inst, GAConfig(**tuned["GA"]), budget, 0)),
                     ("SA", lambda: run_sa(inst, SAConfig(**tuned["SA"]), budget, 0))]:

@@ -24,6 +24,22 @@
    Năng lực cụm `G = max(max_j g_j, ⌈κ · U_peak⌉)` với `U_peak` = nhu cầu GPU đỉnh nếu mọi job chạy ngay khi đến, κ = 0.5.
 5. Tách theo thời gian (tránh rò rỉ): **tune** = ngày 6–20 (chỉ dùng để chỉnh tham số), **test** = ngày 21–67.
 
+## Kiểm chứng (dữ liệu có thật và được xử lý đúng)
+
+- `scripts/00_download_data.py` tải từ link chính thức và dừng nếu SHA-256 không khớp giá trị công bố trong README của
+  Alibaba (`pai_job_table.tar.gz`: `5aad7f7c…`, `pai_task_table.tar.gz`: `cd1d6dc3…`).
+- Chạy lại `scripts/01_prepare_data.py` từ dữ liệu gốc cho kết quả **giống hệt**: cùng 713,721 job sạch, 40 file
+  instance và manifest trùng từng byte (đã thử trên máy thứ hai, Linux, 11/2026).
+- `scripts/11_verify_data.py` kiểm chứng **độc lập** (không dùng lại code của bước 01): đọc thẳng hai bảng gốc và đối
+  chiếu từng job của 40 instance (4,825 job): r_j, p_j, g_j, trạng thái Terminated, loại GPU, cửa sổ từ 09:00 UTC+8.
+  Kết quả: 0 sai lệch, 0 tiền tố job_id bị trùng.
+- Cách hiểu cột khớp README chính thức: `job.start_time` = thời điểm **nộp**; `task.start_time` = thời điểm task **bắt
+  đầu chạy**; `plan_gpu` tính theo % GPU; thời gian giữ nguyên giờ-trong-ngày theo UTC+8.
+
+**Giả định mô hình cần nêu rõ khi bảo vệ** (không phải lỗi dữ liệu): năng lực G là giá trị đặt ra (κ · U_peak) chứ
+không phải cấu hình cụm thật; cụm được coi là trống lúc bắt đầu cửa sổ; GPU lẻ (ví dụ 50%) được coi như chia được liên
+tục; p_j là thời lượng chạy thật quan sát được trong trace.
+
 ## File sinh ra
 
 | File | Nội dung |

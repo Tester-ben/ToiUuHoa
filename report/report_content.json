@@ -131,6 +131,14 @@
      "Backfilling – cho job sau chạy sớm nếu không làm trễ job đã được giữ chỗ"
     ],
     [
+     "online",
+     "Luật chỉ xếp hạng các job ĐÃ ĐẾN và chạy ngay job vừa số GPU còn trống (không giữ chỗ, không biết job tương lai) – ví dụ SAF online"
+    ],
+    [
+     "Luật tốt nhất",
+     "Luật tốt nhất trong 7 luật điều phối, chọn SAU khi biết kết quả của từng instance"
+    ],
+    [
      "RS, GA, SA, HC",
      "Random Search; Genetic Algorithm; Simulated Annealing; Hill Climbing (leo đồi)"
     ],
@@ -174,12 +182,12 @@
   },
   {
    "type": "p",
-   "text": "Dữ liệu là log thật của cụm hơn 6,500 GPU của Alibaba PAI (2020): từ 1,055,501 job, sau khi kiểm tra SHA-256 và làm sạch còn 713,721 job; từ đó sinh 40 instance là các cửa sổ thời gian thật, tách tập tinh chỉnh (ngày 6–20) và tập kiểm tra (ngày 21–67) để tránh rò rỉ. Đề tài so sánh 4 luật điều phối (FIFO, FIFO+backfill, SJF, SAF), Random Search, Giải thuật di truyền (GA), Simulated Annealing (SA) – cùng bộ giải mã Serial SGS, cùng ngân sách 20,000 lần đánh giá, 20 seed – và solver chính xác CP-SAT (OR-Tools).",
+   "text": "Dữ liệu là log thật của cụm hơn 6,500 GPU của Alibaba PAI (2020): từ 1,055,501 job, sau khi kiểm tra SHA-256 và làm sạch còn 713,721 job; từ đó sinh 40 instance là các cửa sổ thời gian thật, tách tập tinh chỉnh (ngày 6–20) và tập kiểm tra (ngày 21–67) để tránh rò rỉ. Đề tài so sánh 7 luật điều phối (FIFO không backfill; FIFO, SJF, SAF + backfill qua bộ giải mã Serial SGS; và FIFO, SJF, SAF **online** – chỉ xếp các job đã đến như bộ lập lịch thật), Random Search, Giải thuật di truyền (GA), Simulated Annealing (SA) – cùng bộ giải mã Serial SGS, cùng ngân sách 20,000 lần đánh giá, 20 seed – và solver chính xác CP-SAT (OR-Tools).",
    "noindent": false
   },
   {
    "type": "p",
-   "text": "Trên 10 cửa sổ kiểm tra (n = 100 job), SA và GA giảm thời gian chờ trung bình **40.8%** và **39.6%** so với luật tốt nhất SAF+backfill, **57.0%** so với FIFO+backfill, với thời gian chạy dưới 1 giây; khác biệt có ý nghĩa thống kê (Wilcoxon, Holm p = 0.018). CP-SAT dùng 60 giây × 8 luồng đạt 42.0%, chỉ nhỉnh hơn SA, nhưng khi cho cùng thời gian thì kém GA/SA rõ rệt. Các thực nghiệm hội tụ, ổn định, mở rộng (n = 25–400), tổng quát hóa (pool T4, P100), robustness (sai số dự báo thời lượng, độ chặt năng lực), ablation và trade-off hiệu quả–công bằng (ε-constraint) được báo cáo đầy đủ. Khuyến nghị: dùng SA làm bộ tái tối ưu hàng đợi chạy định kỳ phía trên SAF+backfill khi cụm nghẽn; CP-SAT dùng làm chuẩn đối chiếu ngoại tuyến.",
+   "text": "Trên 10 cửa sổ kiểm tra (n = 100 job), SA và GA giảm thời gian chờ trung bình **40.8%** và **39.6%** so với SAF+backfill, **29.8%** và **28.4%** so với luật online mạnh nhất (SAF online), và SA giảm **27.9%** so với luật tốt nhất chọn riêng cho từng cửa sổ, với thời gian chạy dưới 1 giây. SA thắng cả 10/10 cửa sổ (Wilcoxon, Holm p = 0.027). Vì GA/SA lập lịch offline (biết trước các job sẽ đến trong cửa sổ), mức giảm so với luật online là **cận trên** của lợi ích khi triển khai thật. CP-SAT dùng 60 giây × 8 luồng đạt 42.0% so với SAF+backfill, chỉ nhỉnh hơn SA, nhưng khi cho cùng thời gian thì kém GA/SA rõ rệt. Các thực nghiệm hội tụ, ổn định, mở rộng (n = 25–400), tổng quát hóa (pool T4, P100), robustness (sai số dự báo thời lượng, độ chặt năng lực), ablation và trade-off hiệu quả–công bằng (ε-constraint) được báo cáo đầy đủ. Đáng chú ý, khi dự báo thời lượng sai nhiều (σ = 1), luật SAF online lại tốt hơn SA. Khuyến nghị: dùng SA làm bộ tái tối ưu hàng đợi chạy định kỳ khi cụm nghẽn **và** có dự báo thời lượng đủ tốt; ngược lại giữ SAF online. CP-SAT dùng làm chuẩn đối chiếu ngoại tuyến.",
    "noindent": false
   },
   {
@@ -284,7 +292,7 @@
   {
    "type": "bullets",
    "items": [
-    "**Làm:** lập lịch offline (theo lô) cho một cửa sổ job đã biết r_{j}, p_{j}, g_{j}; pool GPU đồng nhất theo loại (V100, T4, P100); job không ngắt, cần đủ GPU cùng lúc; thời gian rời rạc theo giây. Ảnh hưởng của việc **không** biết chính xác p_{j} được kiểm tra riêng bằng thí nghiệm sai số dự báo (Mục 4.7).",
+    "**Làm:** lập lịch offline (theo lô) cho một cửa sổ job đã biết r_{j}, p_{j}, g_{j}; pool GPU đồng nhất theo loại (V100, T4, P100); job không ngắt, cần đủ GPU cùng lúc; thời gian rời rạc theo giây. Ảnh hưởng của việc **không** biết chính xác p_{j} được kiểm tra riêng bằng thí nghiệm sai số dự báo (Mục 4.7). Để thấy cái giá của giả định offline, các luật điều phối còn được chạy ở chế độ **online** (chỉ thấy job đã đến) làm baseline thực tế.",
     "**Không làm:** lập lịch online khi chưa biết các job sẽ đến; ngắt/di chuyển job (preemption, migration); ràng buộc topo mạng và đặt job lên từng máy; GPU không đồng nhất trong cùng pool; chi phí năng lượng; huấn luyện mô hình dự báo thời lượng.",
     "**Giới hạn dữ liệu:** một công ty, một giai đoạn (7–8/2020). Việc chia sẻ GPU được đơn giản hóa thành năng lực tính theo phần trăm."
    ]
@@ -324,6 +332,11 @@
   {
    "type": "p",
    "text": "**FIFO** phục vụ theo thứ tự đến: đơn giản, dễ giải thích, nhưng bị chặn đầu hàng. **Backfilling** cho phép job đến sau chạy trước nếu không làm trễ thời điểm đã giữ chỗ (reservation) cho các job trước đó. Biến thể EASY chỉ giữ chỗ cho job đầu hàng [10]; biến thể conservative giữ chỗ cho mọi job [9]. **SJF** và **SAF** cần biết trước thời lượng – trong thực tế lấy từ ước lượng của người dùng hoặc mô hình dự báo [21]. Đề tài dùng bốn baseline: FIFO không backfill (chính sách ngây thơ), FIFO + backfill (thực hành phổ biến ở cụm HPC), SJF + backfill và SAF + backfill. Cả bốn chạy qua **cùng** bộ giải mã ở Mục 2.3, nên khác biệt chỉ nằm ở thứ tự ưu tiên.",
+   "noindent": false
+  },
+  {
+   "type": "p",
+   "text": "Bốn baseline trên xếp hạng **toàn bộ** cửa sổ một lần, kể cả job chưa đến, rồi giữ chỗ GPU theo thứ tự đó. Bộ lập lịch thật chỉ thấy các job **đã đến**. Vì vậy đề tài thêm ba baseline **online tham lam** (list scheduling): mỗi khi có job đến hoặc kết thúc, duyệt các job đang chờ theo thứ tự FIFO, SJF hoặc SAF và chạy ngay mọi job vừa với số GPU còn trống. Các luật này không giữ chỗ và không biết job tương lai; SJF/SAF chỉ dùng thời lượng để xếp hạng. Đây là parallel SGS giới hạn trên các job đã đến (Mục 2.3), cho lịch non-delay. Cuối cùng, **luật tốt nhất** là luật tốt nhất trong 7 luật, chọn sau khi biết kết quả từng instance: một baseline thận trọng mà không luật cố định nào đạt được.",
    "noindent": false
   },
   {
@@ -553,6 +566,29 @@
    "noindent": false
   },
   {
+   "type": "h3",
+   "text": "3.5.5 Baseline online tham lam"
+  },
+  {
+   "type": "code",
+   "lines": [
+    "ONLINE(rule, r, p, g, G):                 # rule ∈ {FIFO, SJF, SAF}",
+    "  t ← min r;  mọi job chưa xếp",
+    "  while còn job chưa xếp:",
+    "      free ← G − Σ g[j] của các job đang chạy tại t (S[j] ≤ t < S[j] + p[j])",
+    "      for j in các job ĐÃ ĐẾN (r[j] ≤ t) chưa xếp, theo thứ tự rule:",
+    "          if g[j] ≤ free:  S[j] ← t;  free ← free − g[j]   # chạy ngay",
+    "      t ← sự kiện kế tiếp (job đến hoặc job kết thúc)",
+    "  return S"
+   ],
+   "title": "Thuật toán 4 – Luật online tham lam (O(n²), không biết job tương lai)"
+  },
+  {
+   "type": "p",
+   "text": "Trong thí nghiệm sai số dự báo (Mục 4.7), luật online chỉ thấy thời lượng ước lượng để xếp hạng, còn job chạy và trả GPU theo thời lượng thật, tức là mô phỏng online đúng nghĩa. Bản cài đặt Numba được đối chiếu với một bản mô phỏng sự kiện viết độc lập (dùng hàng đợi ưu tiên) trên 705 trường hợp và cho kết quả trùng khớp.",
+   "noindent": false
+  },
+  {
    "type": "h2",
    "text": "3.6 Cấu hình và lý do chọn"
   },
@@ -593,6 +629,11 @@
      "CP-SAT (cùng thời gian)",
      "1 luồng, giới hạn = thời gian trung vị của GA",
      "So sánh công bằng theo thời gian"
+    ],
+    [
+     "Luật online",
+     "FIFO / SJF / SAF, không giữ chỗ",
+     "Baseline thực tế: chỉ thấy job đã đến"
     ]
    ],
    "caption": "**Bảng 3.1.** Cấu hình thực nghiệm",
@@ -611,7 +652,7 @@
   },
   {
    "type": "p",
-   "text": "Một lần giải mã tốn O(n^{2}); đo thực tế ở n = 100 là **14 µs** (đơn luồng, Mục 4.3). Một lần chạy GA hoặc SA với B = 20,000 đánh giá tốn O(B·n^{2}), tức khoảng 0.53 s (GA) và 0.38 s (SA); bộ giải mã chiếm khoảng 53% thời gian của GA và 74% của SA, phần còn lại là toán tử chọn lọc/lai ghép/đột biến và bước nhận/bỏ. CP-SAT được cấp 60 s × 8 luồng = 480 CPU-giây, tức khoảng **1,249 lần** CPU-time của một lần chạy SA. Tổng cộng chương trình thực nghiệm gồm 6,770 lần chạy, tất cả được lưu lại (Phụ lục B).",
+   "text": "Một lần giải mã tốn O(n^{2}); đo thực tế ở n = 100 là **14 µs** (đơn luồng, Mục 4.3). Một lần chạy GA hoặc SA với B = 20,000 đánh giá tốn O(B·n^{2}), tức khoảng 0.53 s (GA) và 0.38 s (SA); bộ giải mã chiếm khoảng 53% thời gian của GA và 74% của SA, phần còn lại là toán tử chọn lọc/lai ghép/đột biến và bước nhận/bỏ. CP-SAT được cấp 60 s × 8 luồng = 480 CPU-giây, tức khoảng **1,249 lần** CPU-time của một lần chạy SA. Tổng cộng chương trình thực nghiệm gồm 7,958 lần chạy, tất cả được lưu lại (Phụ lục B).",
    "noindent": false
   },
   {
@@ -625,7 +666,7 @@
   },
   {
    "type": "p",
-   "text": "Dữ liệu là **Alibaba PAI GPU Cluster Trace v2020** [1], [2]: log thật hai tháng (7–8/2020) của một cụm sản xuất hơn 6,500 GPU, gồm cả job huấn luyện và suy luận. Đề tài dùng hai bảng pai_job_table và pai_task_table (tải từ kho chính thức). Cả bốn file đều khớp SHA-256 công bố trong README của Alibaba. Tên job và người dùng đã được Alibaba băm, và thời gian bị dịch một hằng số nhưng giữ nguyên giờ trong ngày. Bảng 4.1 là quy trình lọc dữ liệu.",
+   "text": "Dữ liệu là **Alibaba PAI GPU Cluster Trace v2020** [1], [2]: log thật hai tháng (7–8/2020) của một cụm sản xuất hơn 6,500 GPU, gồm cả job huấn luyện và suy luận. Đề tài dùng hai bảng pai_job_table và pai_task_table (tải từ kho chính thức). Cả bốn file đều khớp SHA-256 công bố trong README của Alibaba. Tên job và người dùng đã được Alibaba băm, và thời gian bị dịch một hằng số nhưng giữ nguyên giờ trong ngày. Chạy lại bước tiền xử lý từ dữ liệu gốc trên một máy khác cho kết quả trùng từng byte, và một script kiểm chứng độc lập (scripts/11_verify_data.py) đối chiếu từng job của 40 instance (4,825 job) với hai bảng gốc: không có sai lệch nào. Bảng 4.1 là quy trình lọc dữ liệu.",
    "noindent": false
   },
   {
@@ -775,6 +816,7 @@
     "**Cùng metric và cùng bộ giải mã:** mọi hoán vị đều qua Serial SGS; mọi lịch được kiểm tra bằng hàm độc lập.",
     "**Cùng ngân sách:** RS, GA, SA đều 20,000 lần đánh giá. CP-SAT có hai cấu hình: 60 s (rộng rãi) và cùng thời gian với GA.",
     "**Nhiều seed:** 20 seed cho RS/GA/SA (200 lần chạy mỗi phương pháp); luật điều phối là tất định.",
+    "**Baseline mạnh:** ngoài 4 luật qua SGS còn có 3 luật online (scripts/03b_online_baselines.py) và \"luật tốt nhất\" chọn theo từng instance, để mức cải thiện không bị phóng đại bởi baseline yếu.",
     "**Lưu vết đầy đủ:** mỗi lần chạy ghi chỉ số, thời gian và đường hội tụ (best-so-far mỗi 100 đánh giá) vào results/runs và results/convergence."
    ]
   },
@@ -784,7 +826,7 @@
   },
   {
    "type": "p",
-   "text": "Toàn bộ thực nghiệm chạy trên một máy: CPU Intel Core i5-12400F (6 lõi / 12 luồng), RAM 16 GB, Windows 11, Python 3.12.10, NumPy 2.5.5, Numba 0.68.1, OR-Tools 9.15.6755. Các lần chạy metaheuristic chạy song song 6 tiến trình (mỗi lần chạy đơn luồng). Thời gian dùng để so sánh runtime được đo lại tuần tự trên máy rảnh (script 10_timing.py). Cấu hình chi tiết nằm ở configs/*.json (Phụ lục B).",
+   "text": "Toàn bộ thực nghiệm chạy trên một máy: CPU Intel Core i5-12400F (6 lõi / 12 luồng), RAM 16 GB, Windows 11, Python 3.12.10, NumPy 2.5.5, Numba 0.68.1, OR-Tools 9.15.6755. Các lần chạy metaheuristic chạy song song 6 tiến trình (mỗi lần chạy đơn luồng). Thời gian dùng để so sánh runtime được đo lại tuần tự trên máy rảnh (script 10_timing.py). Cấu hình chi tiết nằm ở `configs/*.json` (Phụ lục B). Ba phần bổ sung sau khi rà soát – baseline online (03b), thí nghiệm trade-off với lưới ε mới (08) và CP-SAT chạy dài (04, phần cpsat_long) – chạy trên máy thứ hai (Linux, 4 vCPU, Python 3.13.18, OR-Tools 9.15.6755; ghi trong results/logs/08_tradeoff_env.json và 04_scalability_cpsat_long_env.json). Luật online là tất định nên không phụ thuộc máy; kết quả CP-SAT có giới hạn thời gian thì phụ thuộc phần cứng, nên được so sánh trong cùng thí nghiệm. Để kiểm tra tính tái lập, 39 lần chạy của thí nghiệm chính (3 instance test × 4 luật + RS/GA/SA × 3 seed) được chạy lại trên máy thứ hai và cho chờ TB, chờ max trùng khớp đến từng chữ số (GA/SA/RS dùng seed cố định).",
    "noindent": false
   },
   {
@@ -796,9 +838,9 @@
    "header": [
     "Phương pháp",
     "Chờ TB (phút)",
-    "Chờ / SAF",
+    "Chờ / SAF+BF",
+    "Chờ / SAF online",
     "So với FIFO+BF",
-    "JCT TB (giờ)",
     "Chờ max (giờ)",
     "CV seed",
     "Hạng TB",
@@ -809,74 +851,118 @@
      "FIFO (không backfill)",
      "146.5",
      "8.965",
+     "10.804",
      "-649.8%",
-     "5.56",
      "6.98",
      "–",
-     "8.9",
+     "11.9",
      "0.00"
     ],
     [
      "FIFO + backfill",
      "45.3",
      "1.947",
+     "2.285",
      "+0.0%",
-     "3.87",
      "5.75",
      "–",
-     "7.4",
+     "10.2",
      "0.00"
     ],
     [
      "SJF + backfill",
      "38.0",
      "1.668",
+     "2.105",
      "-10.9%",
-     "3.75",
      "8.64",
      "–",
-     "7.3",
+     "9.8",
      "0.00"
     ],
     [
      "SAF + backfill",
      "22.5",
      "1.000",
+     "1.221",
      "+30.8%",
-     "3.49",
      "9.03",
      "–",
-     "6.0",
+     "8.2",
+     "0.00"
+    ],
+    [
+     "FIFO online",
+     "28.7",
+     "1.175",
+     "1.339",
+     "+24.4%",
+     "6.47",
+     "–",
+     "8.8",
+     "0.00"
+    ],
+    [
+     "SJF online",
+     "20.4",
+     "0.878",
+     "1.009",
+     "+42.6%",
+     "6.17",
+     "–",
+     "5.8",
+     "0.00"
+    ],
+    [
+     "SAF online",
+     "20.2",
+     "0.867",
+     "1.000",
+     "+43.1%",
+     "6.16",
+     "–",
+     "5.7",
+     "0.00"
+    ],
+    [
+     "Luật tốt nhất (từng instance)",
+     "19.2",
+     "0.829",
+     "0.970",
+     "+44.9%",
+     "5.74",
+     "–",
+     "–",
      "0.00"
     ],
     [
      "Random Search",
      "16.8",
      "0.730",
+     "0.849",
      "+48.8%",
-     "3.40",
      "6.16",
      "3.1%",
-     "4.5",
+     "5.2",
      "0.72"
     ],
     [
      "GA",
      "13.1",
      "0.604",
+     "0.716",
      "+56.2%",
-     "3.34",
      "5.86",
      "3.8%",
-     "3.0",
+     "3.1",
      "0.69"
     ],
     [
      "SA",
      "12.7",
      "0.592",
+     "0.702",
      "+57.0%",
-     "3.33",
      "5.83",
      "2.6%",
      "2.0",
@@ -886,19 +972,19 @@
      "CP-SAT (cùng thời gian)",
      "20.4",
      "0.855",
+     "1.018",
      "+41.0%",
-     "3.46",
      "8.70",
      "–",
-     "4.7",
+     "6.0",
      "0.69"
     ],
     [
      "CP-SAT (60 s)",
      "12.6",
      "0.580",
+     "0.689",
      "+57.6%",
-     "3.33",
      "5.79",
      "–",
      "1.3",
@@ -907,43 +993,48 @@
    ],
    "caption": "**Bảng 4.3.** Kết quả chính trên 10 instance test (trung bình qua instance; RS/GA/SA: 20 seed/instance)",
    "widths": [
-    3.0,
-    1.3,
+    3.2,
     1.2,
-    1.5,
+    1.2,
     1.3,
-    1.3,
-    1.1,
+    1.4,
+    1.2,
     1.0,
-    1.2
+    1.0,
+    1.1
    ],
-   "note": null,
+   "note": "Luật tốt nhất (từng instance) = luật tốt nhất trong 7 luật phía trên, chọn sau khi biết kết quả của từng instance (không phải một phương pháp chạy được); hạng TB không tính dòng này.",
    "width_frac": 1.0,
-   "font_size": 19,
+   "font_size": 18,
    "highlight_rows": [
-    5,
-    6
+    9,
+    10
    ]
   },
   {
    "type": "p",
-   "text": "Bảng 4.3 và Hình 4.2 trả lời **CH1**. Cả bốn luật điều phối đều kém xa các bộ tối ưu. FIFO không backfill có thời gian chờ gấp 9.0 lần SAF, cho thấy backfilling quan trọng thế nào. Trong các luật, SAF + backfill tốt nhất (22.5 phút), tốt hơn SJF (38.0 phút) vì SAF tính đến số GPU. Từ điểm xuất phát đó, **SA giảm thêm 40.8%** (còn 12.7 phút) và **GA giảm 39.6%** (13.1 phút), tức giảm 57.0% và 56.2% so với FIFO + backfill, với runtime khoảng 0.52 s và 0.69 s (đo khi chạy song song 6 tiến trình; đo tuần tự ở Mục 3.7). Random Search giảm 27.0%: chỉ riêng việc lấy mẫu nhiều thứ tự qua bộ giải mã SGS đã vượt luật kinh nghiệm, nhưng các toán tử tìm kiếm có định hướng còn hạ thời gian chờ thêm 18% (GA) và 20% (SA) so với RS (trung vị theo instance).",
+   "text": "Bảng 4.3 và Hình 4.2 trả lời **CH1**. Trong nhóm luật dùng bộ giải mã SGS, FIFO không backfill có thời gian chờ gấp 9.0 lần SAF, cho thấy backfilling quan trọng thế nào, và SAF + backfill tốt nhất (22.5 phút) vì tính đến số GPU. Tuy nhiên, các luật **online** – chỉ xếp các job đã đến và chạy ngay job vừa GPU trống – nhìn chung mạnh hơn: FIFO online 28.7 phút (so với 45.3 phút của FIFO + backfill), SJF online 20.4 phút và SAF online 20.2 phút. Nguyên nhân: bộ giải mã SGS với một thứ tự cố định giữ chỗ GPU cho cả những job đến rất xa trong tương lai (ví dụ một job nhỏ đến ở giờ thứ 20 được xếp trước job lớn đến từ đầu cửa sổ), nên có lúc GPU rảnh mà không được dùng; luật online không mắc lỗi này. Không luật nào thắng mọi cửa sổ: luật tốt nhất thay đổi theo cửa sổ (SAF online ở 6, SJF online ở 2, SAF + backfill ở 1, SJF + backfill ở 1 trên 10 cửa sổ; Phụ lục C), và nếu được chọn luật sau khi biết kết quả thì đạt 19.2 phút.",
+   "noindent": false
+  },
+  {
+   "type": "p",
+   "text": "So với các baseline mạnh này, **SA giảm 29.8%** thời gian chờ so với SAF online và **27.9%** so với luật tốt nhất của từng cửa sổ (thắng 10/10); GA giảm 28.4% và 26.5% (thắng 9/10). So với SAF + backfill (cùng bộ giải mã), mức giảm là 40.8% (SA) và 39.6% (GA), tức còn 12.7 và 13.1 phút; so với FIFO + backfill là 57.0% và 56.2%. Runtime khoảng 0.52 s (SA) và 0.69 s (GA) (đo khi chạy song song 6 tiến trình; đo tuần tự ở Mục 3.7). Cần lưu ý về **thông tin**: GA/SA lập lịch offline (biết trước các job sẽ đến trong cửa sổ), còn luật online thì không; vì vậy mức giảm ~30% là cận trên của lợi ích khi chạy online. Random Search giảm 27.0% so với SAF + backfill và 15.1% so với SAF online: chỉ riêng việc lấy mẫu nhiều thứ tự qua bộ giải mã SGS đã vượt luật kinh nghiệm, nhưng các toán tử tìm kiếm có định hướng còn hạ thời gian chờ thêm 18% (GA) và 20% (SA) so với RS (trung vị theo instance).",
    "noindent": false
   },
   {
    "type": "figure",
    "path": "results/figures/F03_main_dotplot.png",
-   "caption": "**Hình 4.2.** Thời gian chờ trung bình so với SAF + backfill (thang log). Chấm là trung bình 10 instance, vạch là khoảng min–max giữa các instance",
+   "caption": "**Hình 4.2.** Thời gian chờ trung bình so với SAF + backfill (thang log), gồm cả luật online và luật tốt nhất của từng instance. Chấm là trung bình 10 instance, vạch là khoảng min–max giữa các instance",
    "width_cm": 14.5
   },
   {
    "type": "p",
-   "text": "**Ý nghĩa thống kê.** GA tốt hơn SAF ở 10/10 và SA ở 10/10 instance (Wilcoxon, Holm p = 0.018). GA tốt hơn RS ở 9/10 instance (p = 0.027). SA tốt hơn GA ở 9/10 instance, thời gian chờ thấp hơn 1.6% (trung vị, p = 0.027). Khác biệt này có thật nhưng nhỏ, nên về thực tiễn hai phương pháp tương đương. Bảng chi tiết theo instance nằm ở Phụ lục C.",
+   "text": "**Ý nghĩa thống kê.** GA tốt hơn SAF + backfill ở 10/10 và SA ở 10/10 instance (Wilcoxon, Holm p = 0.027); so với SAF online, GA thắng 10/10 và SA thắng 10/10 (Holm p = 0.027); so với luật tốt nhất của từng instance, SA thắng 10/10 (p = 0.027). Ngược lại, SAF online tốt hơn SAF + backfill ở 9/10 instance nhưng chưa có ý nghĩa thống kê sau hiệu chỉnh (p = 0.129). GA tốt hơn RS ở 9/10 instance (p = 0.035). SA tốt hơn GA ở 9/10 instance, thời gian chờ thấp hơn 1.6% (trung vị, p = 0.035). Khác biệt này có thật nhưng nhỏ, nên về thực tiễn hai phương pháp tương đương. Bảng chi tiết theo instance nằm ở Phụ lục C.",
    "noindent": false
   },
   {
    "type": "p",
-   "text": "**Khoảng cách tới CP-SAT (CH2).** Với 60 s × 8 luồng, CP-SAT đạt tỉ lệ 0.580, tốt hơn GA 4.3% (trung vị, p = 0.027) và tốt hơn SA rất ít: 0.6% (trung vị, tốt hơn ở 8/10 instance, p = 0.027) – có ý nghĩa thống kê nhưng nhỏ về mặt thực tế. Khi chỉ được cùng thời gian với GA (~0.7 s, 1 luồng), CP-SAT chỉ đạt tỉ lệ 0.855: GA tốt hơn nó 28.4% (p = 0.027). Ngoài ra, CP-SAT **không chứng minh được tối ưu** cho instance nào với n = 100 trong 60 s, vì cận dưới của nới lỏng Cumulative còn lỏng (Phụ lục C). Kết luận: metaheuristic đạt gần như toàn bộ chất lượng của solver với chưa tới 1% chi phí tính toán.",
+   "text": "**Khoảng cách tới CP-SAT (CH2).** Với 60 s × 8 luồng, CP-SAT đạt tỉ lệ 0.580, tốt hơn GA 4.3% (trung vị, p = 0.035) và tốt hơn SA rất ít: 0.6% (trung vị, tốt hơn ở 8/10 instance, p = 0.035) – có ý nghĩa thống kê nhưng nhỏ về mặt thực tế. Khi chỉ được cùng thời gian với GA (~0.7 s, 1 luồng), CP-SAT chỉ đạt tỉ lệ 0.855: GA tốt hơn nó 28.4% (p = 0.035). Ngoài ra, CP-SAT **không chứng minh được tối ưu** cho instance nào với n = 100 trong 60 s, vì cận dưới của nới lỏng Cumulative còn lỏng (Phụ lục C). Mục 4.10 bổ sung CP-SAT chạy dài trên instance nhỏ để có tối ưu được chứng minh. Kết luận: metaheuristic đạt gần như toàn bộ chất lượng của solver với chưa tới 1% chi phí tính toán.",
    "noindent": false
   },
   {
@@ -987,57 +1078,67 @@
     "Pool",
     "FIFO+BF",
     "SJF+BF",
+    "SAF online",
     "RS",
     "GA",
     "SA",
-    "CP-SAT"
+    "CP-SAT",
+    "SA thắng mọi luật"
    ],
    "rows": [
     [
      "V100 – huấn luyện (10 cửa sổ)",
      "1.947",
      "1.668",
+     "0.867",
      "0.730",
      "0.604",
      "0.592",
-     "0.580"
+     "0.580",
+     "10/10"
     ],
     [
      "T4 – suy luận, chia sẻ GPU (5)",
      "5.503",
      "1.254",
+     "0.972",
      "0.618",
      "0.542",
      "0.503",
-     "0.499"
+     "0.499",
+     "4/5"
     ],
     [
      "P100 (5 cửa sổ)",
      "2.475",
      "2.263",
+     "0.825",
      "0.579",
      "0.512",
      "0.494",
-     "0.488"
+     "0.488",
+     "5/5"
     ]
    ],
    "caption": "**Bảng 4.4.** Tỉ lệ thời gian chờ so với SAF + backfill theo pool GPU (trung bình theo instance)",
    "widths": [
-    3.6,
+    3.4,
+    1.1,
+    1.1,
     1.2,
-    1.2,
+    1.0,
+    1.0,
+    1.0,
     1.1,
-    1.1,
-    1.1,
-    1.2
+    1.5
    ],
-   "note": "CP-SAT: 60 s trên V100, 30 s trên T4/P100 (8 luồng). Nguồn: results/tables/T07_generalization.csv.",
+   "note": "CP-SAT: 60 s trên V100, 30 s trên T4/P100 (8 luồng). \"SA thắng mọi luật\": số cửa sổ mà SA tốt hơn cả 7 luật điều phối. Nguồn: results/tables/T07_generalization.csv.",
    "width_frac": 1.0,
-   "font_size": 20
+   "font_size": 19
   },
   {
    "type": "p",
-   "text": "Không chỉnh lại tham số, GA và SA vẫn giảm thời gian chờ khoảng một nửa so với SAF trên pool T4 (tỉ lệ 0.54 và 0.50) và P100 (0.51 và 0.49). Mức giảm này còn lớn hơn trên V100 (0.59). Thứ tự giữa các phương pháp được giữ nguyên: SA ≤ GA < RS < SAF. Riêng khoảng cách giữa các luật thay đổi theo pool: trên T4 (job ngắn, nhiều job dưới 1 GPU), SJF tiến sát SAF hơn (tỉ lệ 1.25 so với 1.67 trên V100), còn FIFO kém trung bình 5.5 lần (một cửa sổ kém tới 21 lần). Như vậy, **không có luật đơn lẻ nào tốt nhất cho mọi loại workload**, còn bộ tối ưu tự thích nghi theo dữ liệu. CP-SAT (30 s × 8 luồng trên T4/P100) cho kết quả tương đương SA và chứng minh được tối ưu ở 2/10 cửa sổ.",
+   "text": "Không chỉnh lại tham số, GA và SA vẫn giảm thời gian chờ khoảng một nửa so với SAF trên pool T4 (tỉ lệ 0.54 và 0.50) và P100 (0.51 và 0.49). Mức giảm này còn lớn hơn trên V100 (0.59). Thứ tự giữa các phương pháp được giữ nguyên: SA ≤ GA < RS < SAF. Riêng khoảng cách giữa các luật thay đổi theo pool: trên T4 (job ngắn, nhiều job dưới 1 GPU), SJF tiến sát SAF hơn (tỉ lệ 1.25 so với 1.67 trên V100), còn FIFO kém trung bình 5.5 lần (một cửa sổ kém tới 21 lần). Luật online cũng đổi vị trí theo pool: SAF online tốt hơn SAF + backfill rõ rệt trên P100 (tỉ lệ 0.82) nhưng gần như ngang trên T4 (0.97). Như vậy, **không có luật đơn lẻ nào tốt nhất cho mọi loại workload**, còn bộ tối ưu tự thích nghi theo dữ liệu: so với SAF online, SA đạt tỉ lệ 0.61 (T4) và 0.60 (P100). CP-SAT (30 s × 8 luồng trên T4/P100) cho kết quả tương đương SA và chứng minh được tối ưu ở 2/10 cửa sổ.",
    "noindent": false
   },
   {
@@ -1057,7 +1158,12 @@
   },
   {
    "type": "p",
-   "text": "Lợi ích giảm dần khi sai số tăng nhưng không mất đi. Với σ = 0.3, SA vẫn đạt 0.74, tức tốt hơn 29% so với SAF dùng cùng thông tin sai (1.05). Với σ = 1.0, GA và SA chỉ còn ngang SAF biết chính xác (1.00 / 0.95), nhưng vẫn tốt hơn SAF dùng ước lượng sai (1.12) và tốt hơn nhiều so với FIFO (1.95). FIFO không phụ thuộc thời lượng nên không đổi theo σ. Hệ quả thực tiễn: giá trị của bộ tối ưu phụ thuộc chất lượng dự báo thời lượng, nên một mô hình dự báo tốt [21] là điều kiện để triển khai.",
+   "text": "Lợi ích giảm dần khi sai số tăng. Với σ = 0.3, SA vẫn đạt 0.74, tốt hơn 16% so với SAF online (0.88) và 29% so với SAF + backfill (1.05) khi các luật này dùng cùng thông tin sai. Nhưng **luật online bền hơn nhiều** với sai số dự báo: từ σ = 0 đến σ = 1, SAF online chỉ tăng từ 0.87 lên 0.90, trong khi SA tăng từ 0.59 lên 0.95. Ở σ = 1, SA (0.95) đã **kém** SAF online dùng cùng thông tin sai (0.90); với GA, điểm hòa vốn đến sớm hơn, ở σ = 0.6 (0.89 so với 0.88). Lý do: luật online chỉ dùng p̂ để xếp hạng các job đang chờ, còn bộ tối ưu dùng p̂ để sắp đặt cả cửa sổ; khi p̂ sai nhiều, thứ tự \"tối ưu\" trên p̂ không còn tốt trên thời lượng thật. FIFO không phụ thuộc thời lượng nên không đổi theo σ (1.95).",
+   "noindent": false
+  },
+  {
+   "type": "p",
+   "text": "Cần nói rõ một giới hạn của thí nghiệm này: với GA/SA và các luật qua SGS, thứ tự tìm trên p̂ được giải mã lại bằng Serial SGS với **thời lượng thật**, nên bộ giải mã vẫn \"biết\" thời lượng thật khi giữ chỗ. Đánh giá đó vì vậy còn **lạc quan** cho các phương pháp offline; luật online thì được mô phỏng đúng như khi chạy thật. Hệ quả thực tiễn: giá trị của bộ tối ưu phụ thuộc chất lượng dự báo thời lượng. Chỉ nên dùng nó khi có mô hình dự báo đủ tốt [21]; nếu không, SAF online là lựa chọn an toàn hơn.",
    "noindent": false
   },
   {
@@ -1067,9 +1173,10 @@
     "FIFO+BF",
     "SJF+BF",
     "SAF+BF",
+    "SAF online",
     "GA",
     "SA",
-    "SA giảm so với SAF"
+    "SA so với SAF online (thắng)"
    ],
    "rows": [
     [
@@ -1077,64 +1184,70 @@
      "134.7",
      "97.7",
      "65.2",
+     "71.8",
      "46.4",
      "43.8",
-     "32%"
+     "36% (10/10)"
     ],
     [
      "κ = 0.4 (G ≈ 90 GPU)",
      "68.2",
      "63.5",
      "39.6",
+     "38.3",
      "25.2",
      "23.6",
-     "37%"
+     "32% (10/10)"
     ],
     [
      "κ = 0.5 (G ≈ 112 GPU)",
      "45.3",
      "38.0",
      "22.5",
+     "20.2",
      "13.1",
      "12.8",
-     "41%"
+     "30% (10/10)"
     ],
     [
      "κ = 0.7 (G ≈ 157 GPU)",
      "13.2",
      "15.9",
      "8.1",
+     "8.0",
      "3.7",
      "3.7",
-     "47%"
+     "40% (10/10)"
     ],
     [
      "κ = 0.9 (G ≈ 201 GPU)",
      "1.3",
      "8.5",
      "3.1",
+     "0.8",
      "0.7",
      "0.7",
-     "52%"
+     "15% (6/10)"
     ]
    ],
    "caption": "**Bảng 4.5.** Thời gian chờ trung bình (phút) theo độ chặt của ràng buộc năng lực",
    "widths": [
-    3,
-    1.3,
-    1.3,
-    1.3,
+    2.9,
     1.1,
     1.1,
-    1.8
+    1.1,
+    1.2,
+    1.0,
+    1.0,
+    2.2
    ],
    "note": null,
    "width_frac": 1.0,
-   "font_size": 20
+   "font_size": 19
   },
   {
    "type": "p",
-   "text": "**Độ chặt ràng buộc năng lực.** Khi cụm càng thiếu GPU (κ nhỏ), thời gian chờ của mọi phương pháp tăng mạnh. SA vẫn giảm 32% so với SAF khi ràng buộc rất chặt (κ = 0.3) và 52% khi rất lỏng (κ = 0.9). Một phát hiện quan trọng là thứ hạng giữa các luật **đảo chiều theo tải**: khi gần đủ GPU (κ = 0.9), FIFO + backfill (1.3 phút) tốt hơn SAF (3.1 phút) và SJF (8.5 phút); khi rất thiếu GPU, SAF lại tốt hơn FIFO hai lần. GA và SA tốt nhất ở **mọi** mức tải, nên người vận hành không phải chọn luật theo từng tình huống.",
+   "text": "**Độ chặt ràng buộc năng lực.** Khi cụm càng thiếu GPU (κ nhỏ), thời gian chờ của mọi phương pháp tăng mạnh. SA vẫn giảm 32% so với SAF khi ràng buộc rất chặt (κ = 0.3) và 52% khi rất lỏng (κ = 0.9). Một phát hiện quan trọng là thứ hạng giữa các luật **đảo chiều theo tải**: khi gần đủ GPU (κ = 0.9), FIFO + backfill (1.3 phút) tốt hơn SAF (3.1 phút) và SJF (8.5 phút); khi rất thiếu GPU, SAF lại tốt hơn FIFO hai lần. GA và SA có thời gian chờ trung bình thấp nhất ở **mọi** mức tải, nên người vận hành không phải chọn luật theo từng tình huống. So với SAF online, SA giảm 36% ở κ = 0.3 và thắng 10/10 cửa sổ đến κ = 0.7; khi cụm gần đủ GPU (κ = 0.9), luật online tham lam đã gần tối ưu (chờ TB chỉ 0.8 phút) và SA chỉ thắng 6/10 cửa sổ. Tối ưu hóa đáng giá nhất khi cụm thiếu GPU.",
    "noindent": false
   },
   {
@@ -1253,7 +1366,7 @@
     "SA (s)",
     "GA / SAF",
     "SA / SAF",
-    "RS / SAF",
+    "SA / SAF online",
     "CP-SAT / SAF",
     "SA / CP-SAT",
     "CP-SAT tối ưu; gap"
@@ -1265,7 +1378,7 @@
      "0.05",
      "0.843",
      "0.843",
-     "0.860",
+     "0.795",
      "0.843",
      "1.000",
      "2/3; gap 18%"
@@ -1276,7 +1389,7 @@
      "0.13",
      "0.778",
      "0.770",
-     "0.886",
+     "0.535",
      "0.773",
      "0.996",
      "0/3; gap 71%"
@@ -1287,7 +1400,7 @@
      "0.38",
      "0.714",
      "0.670",
-     "0.922",
+     "0.570",
      "0.676",
      "0.990",
      "0/3; gap 79%"
@@ -1298,7 +1411,7 @@
      "1.33",
      "0.680",
      "0.639",
-     "0.835",
+     "0.451",
      "0.606",
      "1.063",
      "0/3; gap 81%"
@@ -1309,7 +1422,7 @@
      "4.50",
      "0.392",
      "0.361",
-     "0.532",
+     "0.322",
      "0.341",
      "1.048",
      "0/3; gap 78%"
@@ -1333,7 +1446,7 @@
   },
   {
    "type": "p",
-   "text": "Chi phí một lần giải mã tăng từ 2 µs (n = 25) lên 212 µs (n = 400). Khi n tăng gấp đôi từ 200 lên 400, chi phí tăng 4.3 lần – đúng bậc O(n^{2}); ở n nhỏ, phần chi phí cố định chiếm tỉ trọng lớn nên tăng chậm hơn. Ở n = 400, một lần chạy GA/SA vẫn chỉ vài giây. Về chất lượng ở **ngân sách cố định** 20,000 đánh giá, lợi ích so với SAF **tăng** theo n: tỉ lệ chờ/SAF của SA đi từ 0.84 (n = 25) đến 0.36 (n = 400). Nguyên nhân là cửa sổ lớn kéo dài nhiều đợt dồn job hơn, nên sai lầm thiển cận của luật SAF cộng dồn, trong khi bộ tìm kiếm vẫn khai thác được cấu trúc dù không gian n! lớn hơn rất nhiều. Khoảng cách giữa SA và RS cũng rộng hơn (0.86 so với 0.84 ở n = 25; 0.53 so với 0.36 ở n = 400): khi không gian lớn, tìm kiếm có định hướng càng quan trọng. Với CP-SAT, cột cuối cho biết số instance được chứng minh tối ưu và khoảng cách cận trung bình.",
+   "text": "Chi phí một lần giải mã tăng từ 2 µs (n = 25) lên 212 µs (n = 400). Khi n tăng gấp đôi từ 200 lên 400, chi phí tăng 4.3 lần – đúng bậc O(n^{2}); ở n nhỏ, phần chi phí cố định chiếm tỉ trọng lớn nên tăng chậm hơn. Ở n = 400, một lần chạy GA/SA vẫn chỉ vài giây. Về chất lượng ở **ngân sách cố định** 20,000 đánh giá, lợi ích so với SAF **tăng** theo n: tỉ lệ chờ/SAF của SA đi từ 0.84 (n = 25) đến 0.36 (n = 400). Nguyên nhân là cửa sổ lớn kéo dài nhiều đợt dồn job hơn, nên sai lầm thiển cận của luật SAF cộng dồn, trong khi bộ tìm kiếm vẫn khai thác được cấu trúc dù không gian n! lớn hơn rất nhiều. Khoảng cách giữa SA và RS cũng rộng hơn (0.86 so với 0.84 ở n = 25; 0.53 so với 0.36 ở n = 400): khi không gian lớn, tìm kiếm có định hướng càng quan trọng. Với CP-SAT, cột cuối cho biết số instance được chứng minh tối ưu và khoảng cách cận trung bình. Trên các cửa sổ của thí nghiệm này, SAF online lại kém SAF + backfill (tỉ lệ 1.60 ở n = 100), ngược với tập test – thêm một bằng chứng rằng thứ hạng giữa các luật phụ thuộc dữ liệu; so với SAF online, SA đạt 0.79 (n = 25) đến 0.32 (n = 400).",
    "noindent": false
   },
   {
@@ -1379,17 +1492,17 @@
   },
   {
    "type": "p",
-   "text": "Hình 4.11 trả lời **CH5**. Mỗi cửa sổ có hai đầu mút: lịch **hiệu quả nhất** (GA/CP-SAT không ràng buộc) và lịch **công bằng nhất** (CP-SAT cực tiểu chờ lớn nhất, đã chứng minh tối ưu). Ví dụ ở d51, giảm chờ lớn nhất từ 9.7 xuống 6.2 giờ (36%) phải trả bằng chờ trung bình tăng từ 18 lên 53 phút: **công bằng có giá rất đắt**, nên ε phải được chọn theo SLA thay vì đặt càng nhỏ càng tốt. Khi ε nhỏ hơn mức chờ-max tối thiểu, CP-SAT **chứng minh không khả thi** (7/18 cấu hình); trong vùng đó ràng buộc công bằng là ràng buộc active quyết định bài toán. GA + hàm phạt thỏa ràng buộc ở 89% số lần chạy trên các cấu hình khả thi (và 0% trên cấu hình không khả thi, đúng như kỳ vọng); hàm phạt kém ràng buộc cứng khi miền khả thi hẹp. So với SAF, lịch GA không ràng buộc giảm chờ lớn nhất ở 2/3 cửa sổ (d25: SAF 34.8 giờ → GA 8.0 giờ; d49: SAF 17.4 giờ → GA 12.9 giờ; d51: SAF 8.6 giờ → GA 9.7 giờ), tức thường cải thiện **cả hai** mục tiêu so với luật SAF.",
+   "text": "Hình 4.11 trả lời **CH5**. Mỗi cửa sổ có hai đầu mút: lịch **hiệu quả nhất** (GA/CP-SAT không ràng buộc) và lịch **công bằng nhất** (CP-SAT cực tiểu chờ lớn nhất, cho W^{*}_{max}). Lưới ε được neo giữa hai đầu mút: ε = W^{*}_{max} + frac·(W_{max}(SAF) − W^{*}_{max}) với frac = 1, 0.8, …, 0, nên **mọi** mức ε đều khả thi và không điểm nào của lưới bị lãng phí. Ví dụ ở d51, muốn giảm chờ lớn nhất từ 9.7 giờ (GA không ràng buộc) xuống mức tối thiểu 6.2 giờ (−36%), nghiệm min-max thuần làm chờ trung bình tăng từ 18 lên 86 phút. Nhưng nếu ở cùng mức ε = W^{*}_{max} (frac = 0) lại cực tiểu chờ trung bình, CP-SAT chỉ cần 34 phút. Hiện tượng này lặp lại ở 3/3 cửa sổ (d25: 66 → 34 phút ở cùng chờ-max 5.8 giờ; d49: 98 → 43 phút ở cùng chờ-max 9.8 giờ; d51: 86 → 34 phút ở cùng chờ-max 6.2 giờ): cực tiểu chờ-max có rất nhiều nghiệm, nên phải tối ưu **theo thứ tự ưu tiên** (lexicographic: trước hết chờ-max, sau đó chờ TB) thay vì dừng ở nghiệm min-max đầu tiên. Dù vậy, công bằng tuyệt đối vẫn có giá (chờ TB gấp 1.7–4.4 lần lịch hiệu quả nhất), nên ε cần được chọn theo SLA thay vì đặt càng nhỏ càng tốt. CP-SAT (30 s) tìm được nghiệm ở 18/18 mức ε (0 chứng minh tối ưu). GA + hàm phạt thỏa ràng buộc ở 78% số lần chạy; tỉ lệ này giảm từ 100% khi ε rộng (frac = 1) xuống 0% khi ε = W^{*}_{max}: hàm phạt kém ràng buộc cứng khi miền khả thi hẹp. So với SAF, lịch GA không ràng buộc giảm chờ lớn nhất ở 2/3 cửa sổ (d25: SAF 34.8 giờ → GA 8.0 giờ; d49: SAF 17.4 giờ → GA 12.9 giờ; d51: SAF 8.6 giờ → GA 9.7 giờ), tức thường cải thiện **cả hai** mục tiêu so với luật SAF. Luật SAF online có chờ lớn nhất 9.1 giờ (d25), 15.1 giờ (d49), 8.0 giờ (d51): công bằng hơn SAF + backfill ở 3/3 cửa sổ (vì không đẩy job lớn xuống cuối cả cửa sổ), còn lịch GA không ràng buộc có chờ lớn nhất thấp hơn SAF online ở 2/3 cửa sổ.",
    "noindent": false
   },
   {
    "type": "p",
-   "text": "**Thảo luận.** Ba nhận xét xuyên suốt các thí nghiệm. (i) Chất lượng đến chủ yếu từ **mô hình hóa và biểu diễn**: chỉ cần chuyển từ một luật cố định sang tìm kiếm trên hoán vị qua Serial SGS, kể cả bằng Random Search, đã giảm hơn 27% thời gian chờ. GA/SA thêm phần còn lại nhờ khai thác láng giềng. (ii) So sánh **công bằng về thời gian** làm thay đổi kết luận về solver chính xác: CP-SAT tốt nhất khi được nhiều thời gian, nhưng kém nhất trong nhóm tối ưu khi bị giới hạn cùng thời gian. (iii) Lợi ích phụ thuộc mức nghẽn và chất lượng dự báo: lớn khi cụm thiếu GPU và thời lượng được dự báo tốt, giảm khi dự báo sai nhiều.",
+   "text": "**Thảo luận.** Ba nhận xét xuyên suốt các thí nghiệm. (i) Chất lượng đến chủ yếu từ **mô hình hóa và biểu diễn**: chỉ cần chuyển từ một luật cố định sang tìm kiếm trên hoán vị qua Serial SGS, kể cả bằng Random Search, đã giảm hơn 27% thời gian chờ so với SAF + backfill. GA/SA thêm phần còn lại nhờ khai thác láng giềng. Ngược lại, cùng một luật có thể tốt hay dở tùy cách thực thi (giữ chỗ trên cả cửa sổ hay chỉ xếp job đã đến), nên phải so với baseline mạnh nhất thì mức cải thiện mới đáng tin. (ii) So sánh **công bằng về thời gian** làm thay đổi kết luận về solver chính xác: CP-SAT tốt nhất khi được nhiều thời gian, nhưng kém nhất trong nhóm tối ưu khi bị giới hạn cùng thời gian. (iii) Lợi ích phụ thuộc mức nghẽn và chất lượng dự báo: lớn khi cụm thiếu GPU và thời lượng được dự báo tốt, giảm khi dự báo sai nhiều.",
    "noindent": false
   },
   {
    "type": "p",
-   "text": "**Các mối đe dọa đến tính hợp lệ.** Bài toán được giải ở chế độ offline, tức biết trước các job sẽ đến trong cửa sổ. Đây là cận trên của lợi ích mà một bộ lập lịch online đạt được. Năng lực G được chuẩn hóa theo κ thay vì lấy từ cấu hình cụm thật. Mỗi pool được coi là đồng nhất và bỏ qua việc đặt job lên từng máy. Runtime đo trên một máy cụ thể. Các giới hạn này được phản ánh trong phạm vi kết luận ở Chương 5.",
+   "text": "**Các mối đe dọa đến tính hợp lệ.** Bài toán được giải ở chế độ offline, tức biết trước các job sẽ đến trong cửa sổ. Vì vậy mức giảm 30% so với SAF online là cận trên của lợi ích mà một bộ lập lịch online đạt được: một phần đến từ việc biết trước tương lai, phần còn lại từ tối ưu hóa; muốn tách hai phần này cần chạy SA online theo cửa sổ trượt (Mục 5.4). Thí nghiệm sai số dự báo còn lạc quan cho các phương pháp offline vì lịch được giải mã lại với thời lượng thật (Mục 4.7). Năng lực G được chuẩn hóa theo κ thay vì lấy từ cấu hình cụm thật; cụm được coi là trống ở đầu cửa sổ; GPU lẻ (ví dụ 50%) được coi như chia được liên tục. Mỗi pool được coi là đồng nhất và bỏ qua việc đặt job lên từng máy. Runtime đo trên một máy cụ thể. Các giới hạn này được phản ánh trong phạm vi kết luận ở Chương 5.",
    "noindent": false
   },
   {
@@ -1404,10 +1517,10 @@
   {
    "type": "bullets",
    "items": [
-    "**CH1:** Trên 10 cửa sổ thật (n = 100), SA và GA giảm thời gian chờ trung bình 40.8% và 39.6% so với luật tốt nhất SAF + backfill, 57% so với FIFO + backfill (Holm p = 0.018). Mọi nghiệm đều khả thi.",
+    "**CH1:** Trên 10 cửa sổ thật (n = 100), SA và GA giảm thời gian chờ trung bình 29.8% và 28.4% so với luật online mạnh nhất (SAF online), SA giảm 27.9% so với luật tốt nhất chọn riêng cho từng cửa sổ (thắng 10/10, Holm p = 0.027); so với SAF + backfill (cùng bộ giải mã) là 40.8% và 39.6%, so với FIFO + backfill là 57%. Mọi nghiệm đều khả thi. Vì GA/SA biết trước job đến trong cửa sổ, mức giảm so với luật online là cận trên của lợi ích khi chạy thật.",
     "**CH2:** CP-SAT 60 s × 8 luồng chỉ tốt hơn SA 0.6% (có ý nghĩa thống kê nhưng nhỏ về mặt thực tế, tốt hơn ở 8/10 instance) với chi phí CPU gấp khoảng 1,000 lần, và không chứng minh được tối ưu ở n = 100. Khi cùng thời gian, GA/SA vượt CP-SAT rõ rệt.",
-    "**CH3:** SA hội tụ nhanh nhất (vượt GA sau khoảng 200 đánh giá), CV giữa các seed khoảng 2.6%. Chi phí tăng ~O(n^{2}) và vẫn vài giây ở n = 400; ở cùng ngân sách, lợi ích so với SAF còn tăng theo n (SA/SAF = 0.84 ở n nhỏ nhất, 0.36 ở n = 400). GA/SA tìm đúng nghiệm tối ưu trên các instance nhỏ được CP-SAT chứng minh; ở n ≥ 200 cần tăng ngân sách để theo kịp CP-SAT.",
-    "**CH4:** Lợi ích được giữ trên pool T4/P100 mà không cần chỉnh lại tham số, và ở mọi mức năng lực κ = 0.3–0.9. Lợi ích giảm dần khi sai số dự báo thời lượng tăng nhưng vẫn tốt hơn luật dùng cùng thông tin.",
+    "**CH3:** SA hội tụ nhanh nhất (vượt GA sau khoảng 200 đánh giá), CV giữa các seed khoảng 2.6%. Chi phí tăng ~O(n^{2}) và vẫn vài giây ở n = 400; ở cùng ngân sách, lợi ích so với SAF còn tăng theo n (SA/SAF = 0.84 ở n nhỏ nhất, 0.36 ở n = 400). GA/SA tìm đúng nghiệm tối ưu trên các instance nhỏ được CP-SAT chứng minh. Ở n ≥ 200 cần tăng ngân sách để theo kịp CP-SAT.",
+    "**CH4:** Lợi ích được giữ trên pool T4/P100 mà không cần chỉnh lại tham số (kể cả so với luật online), và SA có chờ trung bình thấp nhất ở mọi mức năng lực κ = 0.3–0.9 (lợi thế nhỏ khi κ = 0.9). Lợi ích giảm khi sai số dự báo thời lượng tăng: SA vẫn tốt hơn SAF + backfill dùng cùng thông tin sai, nhưng ở σ = 1 thì SAF online (0.90) đã tốt hơn SA (0.95) – luật online bền hơn với dự báo sai.",
     "**CH5:** Có đánh đổi rõ giữa chờ trung bình và chờ lớn nhất. ε-constraint cho phép người vận hành chọn điểm cân bằng; trong nhiều trường hợp, GA/SA cải thiện **đồng thời** cả hai chỉ số so với SAF."
    ]
   },
@@ -1419,7 +1532,7 @@
    "type": "bullets",
    "items": [
     "Lập lịch offline với thông tin đầy đủ về các job đến trong cửa sổ; chưa có cơ chế online/rolling-horizon.",
-    "Thời lượng lấy từ trace (đã biết). Thí nghiệm sai số chỉ mô phỏng nhiễu log-normal độc lập, chưa dùng mô hình dự báo thật.",
+    "Thời lượng lấy từ trace (đã biết). Thí nghiệm sai số chỉ mô phỏng nhiễu log-normal độc lập, chưa dùng mô hình dự báo thật, và đánh giá GA/SA trong thí nghiệm này còn lạc quan (giải mã lại với thời lượng thật).",
     "Pool GPU đồng nhất, chưa có ràng buộc đặt job lên máy (8 GPU/máy), topo mạng, GPU khác loại trong cùng pool.",
     "Mục tiêu coi mọi job như nhau; chưa có trọng số ưu tiên, hạn chót hay công bằng theo người dùng.",
     "Năng lực G được chuẩn hóa theo κ; dữ liệu đến từ một công ty và một giai đoạn.",
@@ -1436,7 +1549,8 @@
     "**Mô hình hóa quyết định phần lớn chất lượng:** biểu diễn hoán vị + bộ giải mã luôn khả thi (Serial SGS) biến một bài toán có ràng buộc phức tạp thành tìm kiếm không ràng buộc mà vẫn không mất nghiệm tối ưu.",
     "**Đơn giản thường đủ:** leo đồi ≈ SA và GA không cần lai ghép. Ablation giúp tránh \"phức tạp hóa\" không cần thiết.",
     "**Công bằng ngân sách quyết định kết luận:** cùng một solver có thể thắng hoặc thua tùy cách đặt ngân sách thời gian, nên phải báo cáo cả chất lượng lẫn chi phí.",
-    "**Không báo cáo một lần chạy tốt nhất:** khác biệt GA–SA chỉ khoảng 1–2% nhưng có ý nghĩa thống kê nhờ 20 seed và kiểm định ghép cặp; ngược lại, khác biệt CP-SAT–SA thì không.",
+    "**Không báo cáo một lần chạy tốt nhất:** khác biệt GA–SA chỉ khoảng 1–2% và CP-SAT–SA chỉ khoảng 0.6% nhưng đều có ý nghĩa thống kê nhờ nhiều seed và kiểm định ghép cặp; ý nghĩa thống kê không đồng nghĩa với ý nghĩa thực tế, nên báo cáo luôn kèm độ lớn khác biệt.",
+    "**So với baseline mạnh nhất:** cùng một luật có thể tốt hoặc dở tùy cách thực thi; so với SAF + backfill thì SA giảm 41%, nhưng so với luật online mạnh nhất chỉ còn 30%. Báo cáo cả hai con số tránh phóng đại kết quả.",
     "**Chất lượng dữ liệu đầu vào giới hạn chất lượng quyết định:** tối ưu trên thời lượng sai sẽ mất phần lớn lợi ích."
    ]
   },
@@ -1447,7 +1561,7 @@
   {
    "type": "bullets",
    "items": [
-    "Lập lịch **online** theo cửa sổ trượt: chạy lại SA (2,500–5,000 đánh giá, < 0.15 s) mỗi khi có job đến hoặc kết thúc.",
+    "Lập lịch **online** theo cửa sổ trượt: chạy lại SA (2,500–5,000 đánh giá, < 0.15 s) mỗi khi có job đến hoặc kết thúc, rồi so trực tiếp với các luật online của đề tài để tách lợi ích của tối ưu khỏi lợi ích của việc biết trước tương lai.",
     "Kết hợp **mô hình dự báo thời lượng** (học máy trên lịch sử người dùng/job) và tối ưu bền vững (robust/stochastic).",
     "Mở rộng ràng buộc: đặt job lên máy (bin packing 8 GPU/máy), GPU không đồng nhất (gán loại GPU), job co giãn/ngắt được.",
     "Mục tiêu đa tiêu chí đầy đủ (NSGA-II) cho JCT – công bằng theo người dùng – năng lượng; trọng số ưu tiên theo SLA.",
@@ -1460,7 +1574,7 @@
   },
   {
    "type": "p",
-   "text": "**Vấn đề:** cụm GPU dùng chung bị nghẽn, và thứ tự phục vụ quyết định thời gian chờ của hàng trăm job. **Phương pháp:** đề tài mô hình hóa thành bài toán lập lịch NP-khó với biến S_{j} (hoán vị π), mục tiêu chờ trung bình và ràng buộc năng lực/thời điểm đến/gang, rồi giải bằng luật điều phối, RS, GA, SA và CP-SAT với cùng bộ giải mã và ngân sách. **Bằng chứng:** trên dữ liệu thật Alibaba PAI, SA giảm 41% thời gian chờ so với luật tốt nhất và 57% so với FIFO trong chưa tới 1 giây, ổn định qua seed, giữ lợi ích trên pool khác và mọi mức tải, và gần bằng CP-SAT với chi phí nhỏ hơn khoảng 1,000 lần. **Quyết định:** khuyến nghị triển khai SA (hoặc leo đồi trên cùng biểu diễn) làm bộ tái tối ưu hàng đợi chạy định kỳ phía trên SAF + backfill khi cụm nghẽn, kèm mô hình dự báo thời lượng; CP-SAT dùng để đối chiếu ngoại tuyến. Kết luận này có giá trị trong phạm vi dữ liệu, giả định offline và cấu hình đã thử.",
+   "text": "**Vấn đề:** cụm GPU dùng chung bị nghẽn, và thứ tự phục vụ quyết định thời gian chờ của hàng trăm job. **Phương pháp:** đề tài mô hình hóa thành bài toán lập lịch NP-khó với biến S_{j} (hoán vị π), mục tiêu chờ trung bình và ràng buộc năng lực/thời điểm đến/gang, rồi giải bằng luật điều phối, RS, GA, SA và CP-SAT với cùng bộ giải mã và ngân sách, đối chiếu với cả luật online. **Bằng chứng:** trên dữ liệu thật Alibaba PAI, SA giảm 30% thời gian chờ so với luật online mạnh nhất (41% so với SAF + backfill, 57% so với FIFO + backfill) trong chưa tới 1 giây, ổn định qua seed, giữ lợi ích trên pool khác và mọi mức tải, và gần bằng CP-SAT với chi phí nhỏ hơn khoảng 1,000 lần; lợi ích này là cận trên vì SA lập lịch offline, và mất đi khi dự báo thời lượng sai nhiều. **Quyết định:** khuyến nghị triển khai SA (hoặc leo đồi trên cùng biểu diễn) làm bộ tái tối ưu hàng đợi chạy định kỳ khi cụm nghẽn **và** có mô hình dự báo thời lượng đủ tốt; khi dự báo kém, dùng SAF online. CP-SAT dùng để đối chiếu ngoại tuyến. Kết luận này có giá trị trong phạm vi dữ liệu, giả định offline và cấu hình đã thử.",
    "noindent": false
   },
   {
@@ -1542,10 +1656,16 @@
      "main_meta.csv, main_cpsat.csv"
     ],
     [
+     "Baseline online (mọi thí nghiệm)",
+     "03b_online_baselines.py",
+     "1,185",
+     "online_baselines.csv"
+    ],
+    [
      "Mở rộng n = 25–400",
      "04_scalability.py",
      "510",
-     "scale_meta.csv, scale_cpsat.csv"
+     "scale_meta.csv, scale_cpsat.csv, scale_cpsat_long.csv"
     ],
     [
      "Tổng quát hóa T4/P100",
@@ -1568,13 +1688,13 @@
     [
      "Trade-off ε-constraint",
      "08_tradeoff.py",
-     "240",
+     "243",
      "tradeoff.csv"
     ],
     [
      "**Tổng**",
      "",
-     "**6,770**",
+     "**7,958**",
      ""
     ]
    ],
@@ -1599,7 +1719,9 @@
     "main: {\"seeds\": 20, \"cpsat_time_limit\": 60, \"cpsat_workers\": 8}",
     "robustness: {\"seeds\": 10, \"sigmas\": [0.0, 0.3, 0.6, 1.0], \"kappas\": [0.3, 0.4, 0.5, 0.7, 0.9]}",
     "budget_sensitivity: {\"seeds\": 10, \"budgets\": [2500, 5000, 10000, 20000, 40000]}",
-    "tradeoff: {\"mu\": 20.0, \"eps_fracs\": [1.0, 0.8, 0.6, 0.45, 0.35, 0.25], \"cpsat_time_limit\": 30}"
+    "scalability: {\"cpsat_time_limit\": 60, \"cpsat_long_time_limit\": 300, \"cpsat_long_max_n\": 50}",
+    "tradeoff: {\"mu\": 20.0, \"eps_fracs\": [1.0, 0.8, 0.6, 0.4, 0.2, 0.0], \"cpsat_time_limit\": 30}",
+    "tradeoff ε: \"ε = W*_max + frac·(W_max(SAF) − W*_max)\""
    ],
    "title": "configs/experiments.json + configs/tuned.json (rút gọn)"
   },
@@ -1729,8 +1851,9 @@
    "header": [
     "Ngày",
     "G",
-    "FIFO+BF",
     "SAF+BF",
+    "SAF online",
+    "Luật tốt nhất",
     "RS",
     "GA",
     "SA",
@@ -1741,8 +1864,9 @@
     [
      "d25",
      "88",
-     "93.1",
      "57.8",
+     "45.8",
+     "45.1 (SJF onl.)",
      "25.4 ± 1.1",
      "19.7 ± 1.5",
      "18.8 ± 0.0",
@@ -1752,8 +1876,9 @@
     [
      "d28",
      "93",
-     "59.8",
      "26.8",
+     "36.1",
+     "26.8 (SAF+BF)",
      "21.8 ± 1.0",
      "16.1 ± 0.5",
      "15.4 ± 0.2",
@@ -1763,8 +1888,9 @@
     [
      "d34",
      "136",
-     "9.7",
      "4.5",
+     "3.5",
+     "3.5 (SAF onl.)",
      "2.5 ± 0.1",
      "2.5 ± 0.1",
      "2.4 ± 0.0",
@@ -1774,8 +1900,9 @@
     [
      "d49",
      "69",
-     "10.0",
      "11.9",
+     "10.0",
+     "9.9 (SJF+BF)",
      "9.6",
      "9.6",
      "9.6",
@@ -1785,8 +1912,9 @@
     [
      "d51",
      "100",
-     "115.4",
      "27.5",
+     "24.7",
+     "24.7 (SAF onl.)",
      "25.9 ± 1.0",
      "18.4 ± 1.3",
      "18.1 ± 1.4",
@@ -1796,8 +1924,9 @@
     [
      "d52",
      "140",
-     "20.4",
      "17.2",
+     "16.1",
+     "16.1 (SAF onl.)",
      "20.3 ± 0.4",
      "15.5 ± 0.1",
      "15.5 ± 0.1",
@@ -1807,8 +1936,9 @@
     [
      "d53",
      "96",
-     "7.1",
      "9.5",
+     "4.7",
+     "4.6 (SJF onl.)",
      "4.6 ± 0.1",
      "4.6 ± 0.1",
      "4.5 ± 0.1",
@@ -1818,8 +1948,9 @@
     [
      "d59",
      "88",
-     "75.1",
      "19.6",
+     "15.1",
+     "15.1 (SAF onl.)",
      "8.5 ± 0.5",
      "7.3 ± 0.4",
      "7.2 ± 0.4",
@@ -1829,8 +1960,9 @@
     [
      "d63",
      "188",
-     "13.1",
      "9.2",
+     "7.9",
+     "7.9 (SAF onl.)",
      "5.1 ± 0.2",
      "4.7 ± 0.3",
      "4.6 ± 0.3",
@@ -1840,8 +1972,9 @@
     [
      "d65",
      "122",
-     "49.6",
      "40.7",
+     "38.5",
+     "38.5 (SAF onl.)",
      "43.8 ± 1.2",
      "32.8 ± 0.8",
      "31.5 ± 1.1",
@@ -1851,19 +1984,20 @@
    ],
    "caption": "**Bảng PL.4.** Thời gian chờ trung bình (phút) theo instance test: trung bình ± độ lệch chuẩn qua 20 seed",
    "widths": [
-    0.9,
-    0.7,
-    1.2,
-    1.2,
+    0.8,
+    0.6,
+    1.0,
+    1.0,
     1.7,
-    1.7,
-    1.7,
-    1.3,
-    1.1
+    1.6,
+    1.6,
+    1.6,
+    1.1,
+    1.0
    ],
    "note": "Tất cả CP-SAT 60 s đều kết thúc ở trạng thái FEASIBLE (chưa chứng minh tối ưu). Nguồn: results/tables/T04_main_per_instance.csv.",
    "width_frac": 1.0,
-   "font_size": 18
+   "font_size": 17
   },
   {
    "type": "figure",
@@ -1900,8 +2034,8 @@
     ],
     [
      "Thực nghiệm",
-     "src/gpusched/experiment.py, scripts/02–08, 10",
-     "Chạy song song, đánh giá lại với p thật, ghi log"
+     "src/gpusched/experiment.py, scripts/02–08, 03b, 10",
+     "Chạy song song, baseline online, đánh giá lại với p thật, ghi log"
     ],
     [
      "Phân tích & demo",
@@ -1933,9 +2067,10 @@
    "items": [
     "Mã nguồn: thư mục dự án (README.md mô tả cấu trúc). Môi trường: Python 3.12, `pip install -r requirements.txt`.",
     "Dữ liệu: https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2020 – tải tự động bằng `python scripts/00_download_data.py` (kiểm tra SHA-256).",
-    "Chạy toàn bộ: `powershell -File run_all.ps1` (~1 giờ trên CPU 6 lõi). Từng bước: scripts/01 … 10.",
+    "Chạy toàn bộ: `powershell -File run_all.ps1` (Windows) hoặc `./run_all.sh` (Linux/macOS), khoảng 1.5 giờ trên CPU 6 lõi. Từng bước: scripts/01 … 10.",
+    "Kiểm chứng: `python tests/test_correctness.py` (SGS khớp bản cài đặt độc lập; vét cạn hoán vị cho đúng tối ưu CP-SAT; luật online khớp mô phỏng sự kiện) và `python scripts/11_verify_data.py` (đối chiếu độc lập 4,825 job của 40 instance với trace gốc: 0 sai lệch).",
     "Demo: `streamlit run demo/app.py` (giao diện) hoặc `python demo/quick_demo.py` (dòng lệnh, offline, ~10 s).",
-    "Kết quả thô: results/runs/*.csv (mỗi dòng một lần chạy), results/convergence/*.csv.gz (đường hội tụ), results/tables (bảng), results/figures (hình), results/logs (log + môi trường)."
+    "Kết quả thô: `results/runs/*.csv` (mỗi dòng một lần chạy), `results/convergence/*.csv.gz` (đường hội tụ), results/tables (bảng), results/figures (hình), results/logs (log + môi trường)."
    ]
   },
   {

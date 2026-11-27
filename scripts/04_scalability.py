@@ -2,6 +2,9 @@
 
 Ngân sách metaheuristic cố định 20.000 lần đánh giá cho mọi n -> thấy rõ chi phí/đánh giá tăng theo n
 và chất lượng ở cùng ngân sách. CP-SAT 60s cho biết khi nào solver còn chứng minh được tối ưu.
+Phần "cpsat_long": CP-SAT chạy lâu (mặc định 300 s × 8 luồng) trên các instance nhỏ (n <= 50) để có thêm
+nghiệm được CHỨNG MINH tối ưu và cận dưới chặt hơn -> đo khoảng cách thật của GA/SA tới tối ưu.
+Chạy: python scripts/04_scalability.py [all | meta | cpsat | cpsat_long]
 """
 from __future__ import annotations
 
@@ -14,7 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from gpusched.experiment import run_tasks  # noqa: E402
 from gpusched.instance import instances_of  # noqa: E402
-from gpusched.utils import RESULTS, setup_console  # noqa: E402
+from gpusched.utils import RESULTS, env_info, save_json, setup_console  # noqa: E402
 
 
 def main():
@@ -45,6 +48,14 @@ def main():
                   "time_limit": sc["cpsat_time_limit"], "workers": sc["cpsat_workers"]} for name in insts]
         df, _ = run_tasks(tasks, workers=1, desc="scale-cpsat")
         df.to_csv(RESULTS / "runs" / "scale_cpsat.csv", index=False)
+    if part in ("all", "cpsat_long"):
+        small = [nm for nm in insts if int(nm.split("_n")[1].split("_")[0]) <= sc["cpsat_long_max_n"]]
+        tasks = [{"exp": "scale", "instance": name, "method": "CPSAT", "seed": 0, "variant": "CPSAT-long",
+                  "time_limit": sc["cpsat_long_time_limit"], "workers": sc["cpsat_workers"]} for name in small]
+        df, _ = run_tasks(tasks, workers=1, desc="scale-cpsat-long")
+        df.to_csv(RESULTS / "runs" / "scale_cpsat_long.csv", index=False)
+        save_json(env_info(), RESULTS / "logs" / "04_scalability_cpsat_long_env.json")
+        print(df[["instance", "cp_status", "avg_wait_h", "cp_bound_wait_h", "runtime_s"]].to_string())
     print("Xong.")
 
 

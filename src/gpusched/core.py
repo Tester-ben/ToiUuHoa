@@ -86,6 +86,45 @@ def sgs_schedule(order, r, p, g, cap, strict):
 
 
 @njit(cache=True)
+def online_list_schedule(order, r, p, g, cap):
+    """Lập lịch ONLINE tham lam (list scheduling / parallel SGS chỉ trên các job ĐÃ ĐẾN).
+
+    Mô phỏng theo sự kiện: tại mỗi thời điểm t có job đến hoặc kết thúc, duyệt các job đã đến mà chưa chạy
+    theo thứ tự ưu tiên `order` và khởi động NGAY mọi job vừa với số GPU còn trống (backfill tham lam,
+    không giữ chỗ). Bộ lập lịch không biết job tương lai và không cần thời lượng để giữ chỗ; thời lượng
+    (thật hoặc ước lượng) chỉ dùng để xếp ưu tiên. Lịch sinh ra là lịch non-delay.
+    p ở đây là thời lượng THẬT (quyết định thời điểm job kết thúc và trả GPU)."""
+    n = order.shape[0]
+    S = np.full(n, -1, np.int64)
+    t = r.min()
+    started = 0
+    while started < n:
+        used = 0
+        for j in range(n):
+            if S[j] >= 0 and S[j] <= t < S[j] + p[j]:
+                used += g[j]
+        for k in range(n):
+            j = order[k]
+            if S[j] < 0 and r[j] <= t and used + g[j] <= cap:
+                S[j] = t
+                used += g[j]
+                started += 1
+        if started == n:
+            break
+        nxt = np.iinfo(np.int64).max
+        for j in range(n):
+            if S[j] < 0:
+                if r[j] > t and r[j] < nxt:
+                    nxt = r[j]
+            else:
+                e = S[j] + p[j]
+                if e > t and e < nxt:
+                    nxt = e
+        t = nxt
+    return S
+
+
+@njit(cache=True)
 def objective(order, r, p, g, cap, strict, eps, mu):
     """f = thời gian CHỜ trung bình W = (1/n) sum_j (S_j - r_j)  (giây)
           + mu * (1/n) sum_j max(0, W_j - eps)   (phạt ràng buộc chờ tối đa, nếu eps >= 0).

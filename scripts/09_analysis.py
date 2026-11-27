@@ -39,10 +39,44 @@ def add_ratios(df: pd.DataFrame, by: list[str] | None = None) -> pd.DataFrame:
     keys = ["instance"] + by
     saf = df[df["mkey"] == "SAF"].groupby(keys)["avg_wait_h"].mean().rename("saf_wait_h")
     fifo = df[df["mkey"] == "FIFO"].groupby(keys)["avg_wait_h"].mean().rename("fifo_wait_h")
-    out = df.join(saf, on=keys).join(fifo, on=keys)
+    safon = df[df["mkey"] == "SAF-online"].groupby(keys)["avg_wait_h"].mean().rename("safon_wait_h")
+    out = df.join(saf, on=keys).join(fifo, on=keys).join(safon, on=keys)
     out["ratio_saf"] = out["avg_wait_h"] / out["saf_wait_h"]
     out["ratio_fifo"] = out["avg_wait_h"] / out["fifo_wait_h"]
+    out["ratio_safon"] = out["avg_wait_h"] / out["safon_wait_h"].where(out["safon_wait_h"] > 0)
     return out
+
+
+def _plain_log(ax):
+    """Nhãn trục log dạng số thường (0.6, 1, 2, 50…) thay vì 6×10^-1. Trục hẹp (< 1 bậc) thì ghi mọi vạch phụ."""
+    from matplotlib.ticker import FuncFormatter
+    lo, hi = ax.get_ylim()
+    keep = "123456789" if hi / max(lo, 1e-12) < 10 else "1235"
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.yaxis.set_minor_formatter(FuncFormatter(lambda v, _: f"{v:g}" if f"{v:g}".lstrip("0.")[:1] in keep else ""))
+
+
+def load_online(exp: str) -> pd.DataFrame:
+    """Baseline online tham lam (scripts/03b_online_baselines.py) của một thí nghiệm."""
+    f = RUNS / "online_baselines.csv"
+    if not f.exists():
+        return pd.DataFrame()
+    d = pd.read_csv(f)
+    return d[d["exp"] == exp].copy()
+
+
+def add_best_rule(df: pd.DataFrame, by: list[str] | None = None) -> pd.DataFrame:
+    """Thêm các dòng 'BEST-RULE' = luật điều phối tốt nhất CHỌN SAU theo từng instance (baseline mạnh nhất có
+    thể của nhóm luật; trên thực tế không biết trước luật nào thắng nên đây là so sánh thận trọng)."""
+    keys = ["instance"] + (by or [])
+    rules = df[df["mkey"].isin(viz.RULES_ALL)]
+    if rules.empty:
+        return df
+    best = rules.loc[rules.groupby(keys)["avg_wait_h"].idxmin()].copy()
+    best["best_rule"] = best["mkey"]
+    best["mkey"] = "BEST-RULE"
+    best["method"] = "BEST-RULE"
+    return pd.concat([df, best], ignore_index=True)
 
 
 def fmt_pm(m, s, d=3):
@@ -167,9 +201,14 @@ def load_main() -> pd.DataFrame:
     parts = [meta]
     if (RUNS / "main_cpsat.csv").exists():
         parts.append(pd.read_csv(RUNS / "main_cpsat.csv"))
+    parts.append(load_online("main"))
     df = pd.concat(parts, ignore_index=True)
     df["mkey"] = mkey(df)
-    return add_ratios(df)
+    df = add_best_rule(df)
+    df = add_ratios(df)
+    best = df[df["mkey"] == "BEST-RULE"].set_index("instance")["avg_wait_h"]
+    df["ratio_best"] = df["avg_wait_h"] / df["instance"].map(best)
+    return df
 
 
 def main_results():
@@ -179,12 +218,14 @@ def main_results():
     df["gap_best"] = (df["avg_wait_h"] - df["best_known_h"]) / df["best_known_h"]
     per = df.groupby(["mkey", "instance"]).agg(
         w=("avg_wait_h", "mean"), w_sd=("avg_wait_h", "std"), r=("ratio_saf", "mean"),
-        r_fifo=("ratio_fifo", "mean"), jct=("avg_jct_h", "mean"), p95=("p95_wait_h", "mean"),
+        r_fifo=("ratio_fifo", "mean"), r_on=("ratio_safon", "mean"), r_best=("ratio_best", "mean"), jct=("avg_jct_h", "mean"), p95=("p95_wait_h", "mean"),
         wmax=("max_wait_h", "mean"), mk=("makespan_h", "mean"), util=("util", "mean"),
         bsld=("avg_bsld", "mean"), rt=("runtime_s", "mean"), feas=("feasible", "mean"),
         gap=("gap_best", "mean"), runs=("avg_wait_h", "size")).reset_index()
     per["cv"] = per["w_sd"] / per["w"]
-    per["rank"] = per.groupby("instance")["w"].rank(method="average")
+    # hạng trong số các phương pháp thật (không tính dòng BEST-RULE vì nó là bản sao của một luật)
+    real = per.mkey != "BEST-RULE"
+    per.loc[real, "rank"] = per[real].groupby("instance")["w"].rank(method="average")
     rows = []
     for m in viz.ORDER:
         s = per[per.mkey == m]
@@ -197,6 +238,10 @@ def main_results():
             "Chờ TB / SAF": s.r.mean(), "Chờ TB / SAF (std giữa instance)": s.r.std(),
             "Giảm chờ so với FIFO+BF (%)": 100 * (1 - s.r_fifo.mean()),
             "Giảm chờ so với SAF (%)": 100 * (1 - s.r.mean()),
+            "Chờ TB / SAF online": s.r_on.mean(),
+            "Giảm chờ so với SAF online (%)": 100 * (1 - s.r_on.mean()),
+            "Chờ TB / luật tốt nhất": s.r_best.mean(),
+            "Giảm chờ so với luật tốt nhất (%)": 100 * (1 - s.r_best.mean()),
             "JCT TB (giờ)": s.jct.mean(), "Chờ P95 (giờ)": s.p95.mean(), "Chờ max (giờ)": s.wmax.mean(),
             "Bounded slowdown TB": s.bsld.mean(), "Hiệu suất GPU": s.util.mean(),
             "CV giữa seed (%)": 100 * s.cv.mean() if s.runs.max() > 1 else 0.0,
@@ -206,6 +251,10 @@ def main_results():
             "Hạng TB": s["rank"].mean(),
             "Thắng SAF (số instance)": int((s.set_index("instance").w < per[per.mkey == "SAF"]
                                             .set_index("instance").w).sum()),
+            "Thắng SAF online (số instance)": int((s.set_index("instance").w < per[per.mkey == "SAF-online"]
+                                                   .set_index("instance").w).sum()),
+            "Thắng luật tốt nhất (số instance)": int((s.set_index("instance").w < per[per.mkey == "BEST-RULE"]
+                                                      .set_index("instance").w).sum()),
             "Runtime TB (s)": s.rt.mean(), "Khả thi (%)": 100 * s.feas.mean(),
             "Số lần chạy": int(s.runs.sum()),
         })
@@ -217,7 +266,8 @@ def main_results():
     piv = per.pivot(index="instance", columns="mkey", values="w")
     piv_sd = per.pivot(index="instance", columns="mkey", values="w_sd")
     t4 = pd.DataFrame(index=piv.index)
-    for m in ["FIFO", "SJF", "SAF", "RS", "GA", "SA", "CPSAT-eqtime", "CPSAT-60s"]:
+    for m in ["FIFO", "SJF", "SAF", "FIFO-online", "SJF-online", "SAF-online", "BEST-RULE", "RS", "GA", "SA",
+              "CPSAT-eqtime", "CPSAT-60s"]:
         if m in piv:
             t4[viz.LABEL[m]] = [fmt_pm(a, b, 3) for a, b in zip(piv[m], piv_sd.get(m, piv[m] * np.nan))]
     cp = df[df.mkey == "CPSAT-60s"].set_index("instance")
@@ -225,6 +275,8 @@ def main_results():
         t4["Cận dưới CP-SAT (giờ)"] = cp["cp_bound_wait_h"].round(3)
         t4["Trạng thái CP-SAT"] = cp["cp_status"]
     t4["Best-known (giờ)"] = best_known.round(3)
+    br = df[df.mkey == "BEST-RULE"].set_index("instance")["best_rule"]
+    t4["Luật tốt nhất là"] = br.map(viz.LABEL)
     man = pd.read_csv(DATA / "instances_manifest.csv").set_index("name")
     t4.insert(0, "G (GPU)", man.loc[t4.index, "cap_gpus"])
     t4.to_csv(TAB / "T04_main_per_instance.csv")
@@ -232,7 +284,9 @@ def main_results():
     # kiểm định thống kê (Wilcoxon signed-rank trên trung bình theo instance, ghép cặp)
     tests = []
     pairs = [("GA", "SAF"), ("SA", "SAF"), ("RS", "SAF"), ("GA", "RS"), ("SA", "RS"), ("SA", "GA"),
-             ("CPSAT-60s", "GA"), ("CPSAT-60s", "SA"), ("GA", "CPSAT-eqtime")]
+             ("CPSAT-60s", "GA"), ("CPSAT-60s", "SA"), ("GA", "CPSAT-eqtime"),
+             ("SAF-online", "SAF"), ("GA", "SAF-online"), ("SA", "SAF-online"), ("GA", "BEST-RULE"),
+             ("SA", "BEST-RULE")]
     for a, b in pairs:
         if a not in piv or b not in piv:
             continue
@@ -277,13 +331,14 @@ def main_results():
                                   for k, v in r.items()} for r in rows}
 
     # ---- F03: dot plot tỉ lệ chờ / SAF (log) ----
-    fig, ax = plt.subplots(figsize=(7.2, 3.8))
     ms = [m for m in viz.ORDER if m in piv]
+    fig, ax = plt.subplots(figsize=(7.2, 1.0 + 0.36 * len(ms)))
     for k, m in enumerate(ms):
         r = per[per.mkey == m].r
         ax.plot([r.min(), r.max()], [k, k], color=viz.COLOR[m], lw=1.4, alpha=0.7)
         ax.plot(r.mean(), k, "o", ms=8, color=viz.COLOR[m], mec="white", mew=1.5, zorder=3)
-        ax.text(r.max() * 1.06, k, f"{r.mean():.2f}×", va="center", fontsize=8.5, color=viz.INK2)
+        ax.text(r.max() * 1.06, k, f"{r.mean():.2f}×", va="center", fontsize=8.5, color=viz.INK2,
+                bbox={"fc": "white", "ec": "none", "pad": 0.6}, zorder=4)
     ax.axvline(1.0, color=viz.MUTED, lw=0.8)
     ax.set_xscale("log")
     ax.set_yticks(range(len(ms)), [viz.LABEL[m] for m in ms])
@@ -328,6 +383,10 @@ def main_results():
         ax.text(150, cpr, f" CP-SAT 60 s ({cpr:.2f})", va="bottom", fontsize=8, color=viz.INK)
     ax.axhline(1.0, color=viz.MUTED, lw=0.8)
     ax.text(150, 1.0, " SAF + backfill (1.00)", va="bottom", fontsize=8, color=viz.INK2)
+    if "SAF-online" in piv:
+        onr = per[per.mkey == "SAF-online"].r.mean()
+        ax.axhline(onr, color=viz.COLOR["SAF-online"], lw=1.0, ls="--")
+        ax.text(150, onr, f" SAF online ({onr:.2f})", va="bottom", fontsize=8, color=viz.COLOR["SAF-online"])
     ax.set_xscale("log")
     ax.set_xlabel("Số lần đánh giá hàm mục tiêu (thang log)")
     ax.set_ylabel("Best-so-far: chờ TB / SAF")
@@ -477,9 +536,11 @@ def scalability():
     df = pd.read_csv(f)
     if (RUNS / "scale_cpsat.csv").exists():
         df = pd.concat([df, pd.read_csv(RUNS / "scale_cpsat.csv")], ignore_index=True)
+    df = pd.concat([df, load_online("scale")], ignore_index=True)
     df["mkey"] = mkey(df)
     df = add_ratios(df)
     t = df.groupby(["n", "mkey"]).agg(ratio_saf=("ratio_saf", "mean"), ratio_sd=("ratio_saf", "std"),
+                                      ratio_safon=("ratio_safon", "mean"),
                                       wait_h=("avg_wait_h", "mean"), runtime_s=("runtime_s", "mean"),
                                       feasible=("feasible", "mean")).reset_index()
     if "cp_bound_wait_h" in df:
@@ -493,6 +554,7 @@ def scalability():
     t.to_csv(TAB / "T06_scalability.csv", index=False)
     print(t.round(3).to_string())
     SUMMARY["scalability"] = t.round(4).to_dict(orient="records")
+    cpsat_long(df)
     timing = TAB / "timing_sequential.csv"
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.6))
     ax = axes[0]
@@ -509,13 +571,15 @@ def scalability():
     ax.set_xlabel("Số job n (thang log)")
     ax.set_ylabel("Thời gian 1 lần chạy (s, log)")
     ax.set_title("(a) Runtime tăng ~ n² (chạy tuần tự, 1 lõi)")
+    _plain_log(ax)
     ax.legend()
     ax = axes[1]
-    for m in ["RS", "GA", "SA", "CPSAT-60s"]:
+    for m in ["SAF-online", "RS", "GA", "SA", "CPSAT-60s"]:
         s = t[t.mkey == m]
         if s.empty:
             continue
-        ax.plot(s.n, s.ratio_saf, "o-", color=viz.COLOR[m], label=viz.LABEL[m], ms=5)
+        ax.plot(s.n, s.ratio_saf, "o--" if m == "SAF-online" else "o-", color=viz.COLOR[m], label=viz.LABEL[m],
+                ms=5)
     ax.axhline(1.0, color=viz.MUTED, lw=0.8)
     ax.text(25, 1.0, "SAF", va="bottom", fontsize=8, color=viz.INK2)
     ax.set_xscale("log", base=2)
@@ -523,9 +587,45 @@ def scalability():
     ax.set_xlabel("Số job n (thang log)")
     ax.set_ylabel("Chờ TB / SAF")
     ax.set_title("(b) Chất lượng ở ngân sách cố định 20,000 đánh giá")
-    ax.legend()
+    lo, hi = ax.get_ylim()
+    ax.set_ylim(lo, hi + 0.35 * (hi - lo))  # chừa chỗ cho chú giải phía trên các đường
+    ax.legend(loc="upper center", ncol=3, fontsize=8)
     fig.tight_layout()
     viz.save(fig, FIG / "F09_scalability.png")
+
+
+def cpsat_long(scale_df: pd.DataFrame):
+    """CP-SAT chạy lâu trên instance nhỏ (n <= 50): số instance chứng minh tối ưu, cận dưới, và khoảng cách
+    thật của GA/SA tới tối ưu (hoặc tới cận dưới nếu chưa chứng minh được)."""
+    f = RUNS / "scale_cpsat_long.csv"
+    if not f.exists():
+        return
+    cl = pd.read_csv(f)
+    rows = []
+    for r in cl.itertuples():
+        d = scale_df[scale_df.instance == r.instance]
+        sa = d[d.mkey == "SA"].avg_wait_h
+        ga = d[d.mkey == "GA"].avg_wait_h
+        cp60 = d[d.mkey == "CPSAT-60s"].avg_wait_h
+        best_meta = min(sa.min(), ga.min())
+        ub = min(r.avg_wait_h, best_meta)  # nghiệm tốt nhất biết được (cận trên)
+        lb = r.cp_bound_wait_h
+        opt = r.cp_status == "OPTIMAL"
+        rows.append({
+            "instance": r.instance, "n": int(r.n), "cp_status": r.cp_status, "time_limit_s": r.cp_time_limit,
+            "cp_long_wait_h": r.avg_wait_h, "cp_long_bound_h": lb,
+            "cp_long_gap_pct": 100 * (r.avg_wait_h - lb) / r.avg_wait_h if r.avg_wait_h > 0 else 0.0,
+            "cp60_wait_h": float(cp60.iloc[0]) if len(cp60) else np.nan,
+            "sa_mean_h": sa.mean(), "ga_mean_h": ga.mean(),
+            "sa_gap_to_best_pct": 100 * (sa.mean() - ub) / ub if ub > 0 else 0.0,
+            "sa_gap_to_bound_pct": 100 * (sa.mean() - lb) / sa.mean() if sa.mean() > 0 else 0.0,
+            "sa_hit_opt": float(np.mean(np.abs(sa.to_numpy() - r.avg_wait_h) < 1e-9)) if opt else np.nan,
+            "ga_hit_opt": float(np.mean(np.abs(ga.to_numpy() - r.avg_wait_h) < 1e-9)) if opt else np.nan,
+        })
+    t = pd.DataFrame(rows).sort_values(["n", "instance"])
+    t.to_csv(TAB / "T06c_cpsat_long.csv", index=False)
+    print(t.round(4).to_string())
+    SUMMARY["cpsat_long"] = t.round(5).to_dict(orient="records")
 
 
 # ----------------------------------------------------------------------------------------
@@ -538,6 +638,7 @@ def generalization(main_df):
     df = pd.read_csv(f)
     if (RUNS / "gen_cpsat.csv").exists():
         df = pd.concat([df, pd.read_csv(RUNS / "gen_cpsat.csv")], ignore_index=True)
+    df = pd.concat([df, load_online("gen")], ignore_index=True)
     df["mkey"] = mkey(df)
     df = add_ratios(df)
     df["pool"] = df.instance.str.split("_").str[1]
@@ -548,19 +649,29 @@ def generalization(main_df):
     t = per.groupby(["pool", "mkey"]).ratio_saf.agg(["mean", "std", "min", "max"]).reset_index()
     fifo = allp.groupby(["pool", "mkey", "instance"]).ratio_fifo.mean().groupby(["pool", "mkey"]).mean()
     t["giam_so_voi_FIFO_pct"] = 100 * (1 - t.set_index(["pool", "mkey"]).index.map(fifo))
+    on = allp.groupby(["pool", "mkey", "instance"]).ratio_safon.mean().groupby(["pool", "mkey"]).mean()
+    t["ratio_safon"] = t.set_index(["pool", "mkey"]).index.map(on)
+    # số instance mà phương pháp tốt hơn MỌI luật (offline SGS + online) của cùng instance
+    rule_min = allp[allp.mkey.isin(viz.RULES_ALL)].groupby("instance").avg_wait_h.min()
+    wins = allp.groupby(["pool", "mkey", "instance"]).avg_wait_h.mean().reset_index()
+    wins["win"] = wins.avg_wait_h < wins.instance.map(rule_min) - 1e-12
+    wins["tie"] = (wins.avg_wait_h - wins.instance.map(rule_min)).abs() <= 1e-12
+    t["thang_moi_luat"] = t.set_index(["pool", "mkey"]).index.map(wins.groupby(["pool", "mkey"]).win.sum())
+    t["hoa_luat_tot_nhat"] = t.set_index(["pool", "mkey"]).index.map(wins.groupby(["pool", "mkey"]).tie.sum())
+    t["so_instance"] = t.set_index(["pool", "mkey"]).index.map(wins.groupby(["pool", "mkey"]).size())
     t.to_csv(TAB / "T07_generalization.csv", index=False)
     print(t.round(3).to_string())
     SUMMARY["generalization"] = t.round(4).to_dict(orient="records")
     pools = ["V100 (test)", "T4", "P100"]
-    ms = ["SJF", "RS", "GA", "SA", "CPSAT-60s"]
+    ms = ["SJF", "SAF-online", "RS", "GA", "SA", "CPSAT-60s"]
     fig, ax = plt.subplots(figsize=(8, 3.4))
-    w = 0.16
+    w = 0.14
     for k, m in enumerate(ms):
         for i, pool in enumerate(pools):
             s = t[(t.pool == pool) & (t.mkey == m)]
             if s.empty:
                 continue
-            x = i + (k - 2) * w
+            x = i + (k - (len(ms) - 1) / 2) * w
             ax.plot([x, x], [s["min"].iloc[0], s["max"].iloc[0]], color=viz.COLOR[m], lw=1.2, alpha=0.7)
             lab_m = "CP-SAT (60 s V100 / 30 s T4, P100)" if m == "CPSAT-60s" else viz.LABEL[m]
             ax.plot(x, s["mean"].iloc[0], "o", ms=7, color=viz.COLOR[m], mec="white", mew=1.2,
@@ -571,7 +682,7 @@ def generalization(main_df):
     ax.set_xticks(range(len(pools)), ["V100 (huấn luyện)", "T4 (suy luận, chia sẻ GPU)", "P100"])
     ax.set_ylabel("Chờ TB / SAF (log)")
     ax.set_title("Tổng quát hóa sang pool GPU khác (tham số giữ nguyên từ V100)")
-    ax.legend(ncol=5, loc="upper center", bbox_to_anchor=(0.5, -0.12))
+    ax.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.12))
     ax.grid(axis="x", visible=False)
     viz.save(fig, FIG / "F10_generalization.png")
 
@@ -583,7 +694,7 @@ def robustness():
     f = RUNS / "robustness.csv"
     if not f.exists():
         return
-    df = pd.read_csv(f)
+    df = pd.concat([pd.read_csv(f), load_online("noise"), load_online("capacity")], ignore_index=True)
     df["mkey"] = df["method"]
     # (a) nhiễu thời lượng: chuẩn hóa theo SAF biết chính xác (sigma=0) của cùng instance
     nz = df[df.exp == "noise"].copy()
@@ -598,34 +709,44 @@ def robustness():
     cpd = df[df.exp == "capacity"].copy()
     cpd = add_ratios(cpd, by=["kappa"])
     tb = cpd.groupby(["kappa", "method", "instance"]).agg(w=("avg_wait_h", "mean"), r=("ratio_saf", "mean"),
-                                                          rf=("ratio_fifo", "mean")).groupby(["kappa", "method"]) \
-        .agg(wait_h=("w", "mean"), ratio_saf=("r", "mean"), ratio_saf_sd=("r", "std"), ratio_fifo=("rf", "mean")) \
-        .reset_index()
+                                                          rf=("ratio_fifo", "mean"), ro=("ratio_safon", "mean")) \
+        .groupby(["kappa", "method"]) \
+        .agg(wait_h=("w", "mean"), ratio_saf=("r", "mean"), ratio_saf_sd=("r", "std"), ratio_fifo=("rf", "mean"),
+             ratio_safon=("ro", "mean")).reset_index()
+    # số instance (/10) mà phương pháp tốt hơn SAF online ở cùng kappa
+    wk = cpd.groupby(["kappa", "method", "instance"]).avg_wait_h.mean().unstack("method")
+    if "SAF-online" in wk:
+        win = {m: wk[m].lt(wk["SAF-online"] - 1e-12).groupby(level="kappa").sum() for m in wk.columns}
+        tb["thang_SAF_online"] = [int(win[m].get(k, 0)) for k, m in zip(tb.kappa, tb.method)]
     tb.to_csv(TAB / "T08b_robust_capacity.csv", index=False)
     print(tb.round(3).to_string())
     SUMMARY["capacity"] = tb.round(4).to_dict(orient="records")
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.6))
     ax = axes[0]
-    for m in ["FIFO", "SJF", "SAF", "GA", "SA"]:
+    for m in ["FIFO", "SJF", "SAF", "SAF-online", "GA", "SA"]:
         s = ta[ta.method == m]
-        ax.plot(s.sigma, s["mean"], "o-", color=viz.COLOR[m], label=viz.LABEL[m], ms=5)
+        ax.plot(s.sigma, s["mean"], "o--" if m == "SAF-online" else "o-", color=viz.COLOR[m], label=viz.LABEL[m],
+                ms=5)
     ax.axhline(1.0, color=viz.MUTED, lw=0.8)
     ax.set_yscale("log")
-    ax.set_xlabel("σ của sai số dự báo thời lượng (p̂ = p·e^{σz})")
+    ax.set_xlabel("σ của sai số dự báo thời lượng (p̂ = p·exp(σz), z ~ N(0,1))")
     ax.set_ylabel("Chờ TB / SAF biết chính xác (log)")
     ax.set_title("(a) Sai số dự báo thời lượng làm giảm lợi ích")
-    ax.legend(fontsize=8)
+    _plain_log(ax)
     ax = axes[1]
-    for m in ["FIFO", "SJF", "SAF", "GA", "SA"]:
+    for m in ["FIFO", "SJF", "SAF", "SAF-online", "GA", "SA"]:
         s = tb[tb.method == m]
-        ax.plot(s.kappa, s.wait_h * 60, "o-", color=viz.COLOR[m], label=viz.LABEL[m], ms=5)
+        ax.plot(s.kappa, s.wait_h * 60, "o--" if m == "SAF-online" else "o-", color=viz.COLOR[m],
+                label=viz.LABEL[m], ms=5)
     ax.set_yscale("log")
     ax.set_xlabel("κ = năng lực cụm G / nhu cầu đỉnh (ràng buộc càng chặt khi κ nhỏ)")
     ax.set_ylabel("Chờ TB (phút, log)")
     ax.set_title("(b) Độ chặt của ràng buộc năng lực GPU")
-    ax.legend(fontsize=8)
-    fig.tight_layout()
+    _plain_log(ax)
+    hs, ls = axes[0].get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.legend(hs, ls, loc="lower center", ncol=len(ls), fontsize=8.5)
     viz.save(fig, FIG / "F11_robustness.png")
 
 
@@ -747,10 +868,11 @@ def tradeoff():
     axes = np.atleast_1d(axes)
     for ax, inst in zip(axes, insts):
         d = df[df.instance == inst]
-        for m in ["FIFO", "SJF", "SAF"]:
+        for m in [m_ for m_ in ["FIFO", "SJF", "SAF", "SAF-online"] if (d.mkey == m_).any()]:
             s = d[d.mkey == m].iloc[0]
             ax.plot(s.max_wait_h, s.avg_wait_h * 60, "s", ms=7, color=viz.COLOR[m], mec="white")
-            ax.annotate(viz.LABEL[m].split(" ")[0], (s.max_wait_h, s.avg_wait_h * 60), xytext=(4, 4),
+            ax.annotate("SAF onl." if m == "SAF-online" else viz.LABEL[m].split(" ")[0],
+                        (s.max_wait_h, s.avg_wait_h * 60), xytext=(4, -12) if m == "SAF-online" else (4, 4),
                         textcoords="offset points", fontsize=8, color=viz.INK2)
             rows.append({"instance": inst, "method": m, "eps_frac": np.nan, "avg_wait_h": s.avg_wait_h,
                          "max_wait_h": s.max_wait_h, "feasible_rate": 1.0})
@@ -766,7 +888,7 @@ def tradeoff():
                 label="GA không thỏa ε (rỗng)")
         # mặt Pareto ước lượng từ mọi nghiệm khả thi tìm được
         pts = [(r.max_wait_h, r.avg_wait_h) for r in d.itertuples()
-               if r.mkey in ("FIFO", "SJF", "SAF", "CPSAT-minmax") or
+               if r.mkey in ("FIFO", "SJF", "SAF", "SAF-online", "CPSAT-minmax") or
                (r.mkey == "CPSAT-eps" and r.cp_status in ("OPTIMAL", "FEASIBLE"))]
         pts += [(r.mx, r.avg) for r in gm[okm].itertuples()]
         pts = sorted({(round(float(x), 6), round(float(y), 6)) for x, y in pts if np.isfinite(x) and np.isfinite(y)})
@@ -795,13 +917,20 @@ def tradeoff():
             rows.append({"instance": inst, "method": "CPSAT-minmax", "eps_frac": np.nan, "avg_wait_h": s.avg_wait_h,
                          "max_wait_h": s.max_wait_h, "feasible_rate": 1.0, "status": s.cp_status})
         ax.set_yscale("log")
+        _plain_log(ax)
         ax.set_xlabel("Thời gian chờ lớn nhất (giờ) – công bằng")
         ax.set_title(inst.replace("test_", ""), fontsize=9.5)
     axes[0].set_ylabel("Chờ TB (phút, log) – hiệu quả")
-    axes[-1].legend(fontsize=7.5, loc="upper right")
+    hs, ls = [], []
+    for ax in axes:
+        for h, l in zip(*ax.get_legend_handles_labels()):
+            if l not in ls:
+                hs.append(h)
+                ls.append(l)
     fig.suptitle("Trade-off hiệu quả – công bằng (ε-constraint): đi về góc dưới-trái là tốt", x=0.01, ha="left",
                  fontsize=10.5, weight="bold")
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.09, 1, 1))
+    fig.legend(hs, ls, loc="lower center", ncol=len(ls), fontsize=8)
     viz.save(fig, FIG / "F14_tradeoff.png")
     t = pd.DataFrame(rows)
     t.to_csv(TAB / "T11_tradeoff.csv", index=False)
