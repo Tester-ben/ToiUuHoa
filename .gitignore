@@ -17,3 +17,9 @@ desktop.ini
 # Cấu hình cục bộ của trình soạn thảo / công cụ
 .vscode/
 .streamlit/secrets.toml
+
+# File rác của macOS / Jupyter / các file tạm khi xuất PDF
+.DS_Store
+.ipynb_checkpoints/
+*.tmp.pdf
+.idea/

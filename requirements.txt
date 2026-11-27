@@ -1,4 +1,4 @@
-# Python 3.12 (đã kiểm tra trên Windows 11, CPU Intel i5-12400F 6 lõi / 12 luồng, RAM 16 GB)
+# Python 3.12 (đã kiểm tra trên Windows 11, CPU Intel i5-12400F 6 lõi / 12 luồng, RAM 16 GB; và Linux, Python 3.13)
 numpy==2.5.5
 pandas==3.1.1
 scipy==1.18.1
@@ -10,3 +10,5 @@ streamlit==1.67.0
 # chỉ dùng để xuất/kiểm tra báo cáo & slide
 python-pptx==1.0.2
 pymupdf==2.1
+# chạy notebooks/walkthrough.ipynb trong VS Code / Jupyter
+ipykernel==7.4.0

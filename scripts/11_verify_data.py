@@ -1,4 +1,4 @@
-"""Bước 11 (tùy chọn) – Kiểm chứng ĐỘC LẬP rằng dữ liệu dùng trong đồ án là dữ liệu thật và được xử lý đúng.
+"""Bước 11 (tùy chọn) – Kiểm chứng ĐỘC LẬP rằng dữ liệu dùng trong bài tập lớn là dữ liệu thật và được xử lý đúng.
 
 Không dùng lại hàm nào của scripts/01_prepare_data.py: đọc thẳng hai bảng gốc của Alibaba và đối chiếu từng job của
 40 instance (data/processed/instances/*.csv):

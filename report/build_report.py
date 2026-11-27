@@ -1016,12 +1016,26 @@ _md.append(f"On the 10 test windows, **Simulated Annealing reduces the mean wait
            f"{red_saf('SA'):.1f}%. Every schedule is feasible. CP-SAT with 60 s × 8 threads is only "
            f"{abs(md_cs):.1f}% better than SA at ~1,000× the CPU time. SA was selected on the tune split before the test "
            "split was used (see `results/tables/T12_validation_selection.csv`).")
+_vmd = ["| Method (tune split, 5 windows) | Mean wait (min) | vs SAF online | Wins vs best rule |", "|---|---|---|---|"]
+for k in ["SAF", "SAF-online", "BEST-RULE", "RS", "GA", "SA", "CPSAT-eqtime"]:
+    r = T12.loc[k]
+    name = f"**{LABEL_EN[k]}**" if k == chosen else LABEL_EN[k]
+    wins = "–" if k == "BEST-RULE" else f"{int(r['Thắng luật tốt nhất (/5)'])}/5"
+    _vmd.append(f"| {name} | {r['Chờ TB (phút)']:.1f} | {r['Chờ / SAF online']:.3f} | {wins} |")
+_vmd += ["", f"Selected method: **{LABEL_EN[chosen]}**."]
+
+
+def _fill(text, tag, lines):
+    a, b = f"<!-- {tag} -->", f"<!-- /{tag} -->"
+    if a not in text:
+        return text
+    i, j = text.index(a), text.index(b)
+    return text[:i] + a + chr(10) + chr(10).join(lines) + chr(10) + text[j:]
+
+
 _rd = (ROOT / "README.md").read_text(encoding="utf-8")
-if "<!-- RESULTS_TABLE -->" in _rd:
-    _i, _j = _rd.index("<!-- RESULTS_TABLE -->"), _rd.index("<!-- /RESULTS_TABLE -->")
-    _NL = chr(10)
-    _rd = _rd[:_i] + "<!-- RESULTS_TABLE -->" + _NL + _NL.join(_md) + _NL + _rd[_j:]
-    (ROOT / "README.md").write_text(_rd, encoding="utf-8")
+_rd = _fill(_fill(_rd, "RESULTS_TABLE", _md), "VALIDATION_TABLE", _vmd)
+(ROOT / "README.md").write_text(_rd, encoding="utf-8")
 
 content = {"meta": {"title": PROJ["title"],
                     "header": "Bài tập lớn Nhập môn Tối ưu hóa – Lập lịch job AI trên cụm GPU dùng chung",

@@ -1,4 +1,10 @@
-# Data card – Alibaba PAI GPU Cluster Trace v2020
+# Data – Alibaba PAI GPU Cluster Trace v2020
+
+Nguồn, schema, quyền sử dụng, tiền xử lý và cách lấy dữ liệu của bài tập lớn. Repository **không** chứa dữ liệu gốc
+(~95 MB nén, ~340 MB giải nén); chỉ chứa dữ liệu đã xử lý trong `processed/` và script để tải lại, kiểm tra, xử lý.
+
+**Cách lấy dữ liệu:** `python scripts/00_download_data.py` (tải từ link chính thức + kiểm tra SHA-256) rồi
+`python scripts/01_prepare_data.py` (giải nén, làm sạch, sinh 40 instance). Kiểm chứng: `python scripts/11_verify_data.py`.
 
 | Mục | Nội dung |
 |---|---|
@@ -7,10 +13,23 @@
 | File tải | `pai_job_table.tar.gz` (62 MB), `pai_task_table.tar.gz` (35.5 MB) + 2 file `.header` |
 | Link tải trực tiếp | `https://aliopentrace.oss-cn-beijing.aliyuncs.com/v2020GPUTraces/<tên file>` |
 | Phiên bản / kiểm tra | SHA-256 khớp 100% với giá trị công bố trong README chính thức (xem `scripts/00_download_data.py`) |
-| Mô tả | Log thật của cụm sản xuất > 6,500 GPU (~1,800 máy) của Alibaba PAI, tháng 7–8/2020; job huấn luyện + suy luận ML |
+| Mô tả | Log thật của cụm sản xuất > 6,500 GPU (~1,800 máy) của Alibaba PAI; job huấn luyện + suy luận ML |
+| Thời gian thu thập | Tháng 7–8/2020 (68 ngày có job trong dữ liệu sạch) |
+| Loại dữ liệu | Dữ liệu vận hành thật của một hệ thống sản xuất, được công bố công khai kèm bài báo (benchmark có trích dẫn) |
 | Bài báo | Q. Weng et al., "MLaaS in the Wild: Workload Analysis and Scheduling in Large-Scale Heterogeneous GPU Clusters", USENIX NSDI 2022 |
 | Quyền riêng tư | Tên job/user đã được Alibaba băm (desensitized); thời gian bị trừ một hằng số nhưng giữ nguyên giờ-trong-ngày (UTC+8) |
-| Giấy phép | Theo điều khoản của repo alibaba/clusterdata (dùng cho nghiên cứu, cần trích dẫn bài báo) |
+| Giấy phép / quyền dùng | Công bố công khai cho nghiên cứu, yêu cầu trích dẫn bài báo NSDI'22 (README của repo alibaba/clusterdata) |
+| Dữ liệu cá nhân | Không có: chỉ dùng mã băm của job/user (8–12 ký tự đầu), số GPU, thời điểm và thời lượng |
+
+## Schema dùng trong bài làm
+
+| Bảng | Cột dùng | Ý nghĩa (theo README chính thức) |
+|---|---|---|
+| `pai_job_table` | `job_name`, `user`, `status`, `start_time` | Tên job (băm), người dùng (băm), trạng thái, **thời điểm nộp job** (giây) |
+| `pai_task_table` | `job_name`, `inst_num`, `status`, `start_time`, `end_time`, `plan_gpu`, `gpu_type` | Số instance, trạng thái, **thời điểm task bắt đầu/kết thúc chạy**, GPU yêu cầu mỗi instance (% – 100 = 1 GPU), loại GPU |
+
+File đã xử lý: `processed/jobs_clean.csv.gz` (cột `job_id, user, gpu_type, submit, t_start, t_end, duration_s, gpu_pct,
+n_tasks, local_day, local_hour`) và `processed/instances/*.csv` (cột `job_id, r, p, g, user`).
 
 ## Tiền xử lý (`scripts/01_prepare_data.py`)
 
@@ -22,7 +41,8 @@
 4. Sinh instance: chọn ngẫu nhiên (seed 2026) các ngày, lấy `n` job đầu tiên của 1 pool GPU nộp từ 09:00 (UTC+8);
    bỏ job > 64 GPU; đổi gốc thời gian về đầu cửa sổ.
    Năng lực cụm `G = max(max_j g_j, ⌈κ · U_peak⌉)` với `U_peak` = nhu cầu GPU đỉnh nếu mọi job chạy ngay khi đến, κ = 0.5.
-5. Tách theo thời gian (tránh rò rỉ): **tune** = ngày 6–20 (chỉ dùng để chỉnh tham số), **test** = ngày 21–67.
+5. Tách theo thời gian (tránh rò rỉ): **tune** = ngày 6–20 (chỉnh tham số và chọn phương pháp), **test** = ngày 21–67
+   (chỉ dùng để xác nhận kết quả cuối).
 
 ## Kiểm chứng (dữ liệu có thật và được xử lý đúng)
 
