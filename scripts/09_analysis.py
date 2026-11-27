@@ -194,6 +194,44 @@ def data_overview():
 
 
 # ----------------------------------------------------------------------------------------
+# 1b) Chọn phương pháp trên tập TUNE (validation) – tập test chỉ dùng để xác nhận
+# ----------------------------------------------------------------------------------------
+def validation_selection():
+    f = RUNS / "validation_selection.csv"
+    if not f.exists():
+        return
+    df = pd.read_csv(f)
+    df["mkey"] = mkey(df)
+    df = add_best_rule(df)
+    df = add_ratios(df)
+    best = df[df.mkey == "BEST-RULE"].set_index("instance").avg_wait_h
+    df["ratio_best"] = df.avg_wait_h / df.instance.map(best)
+    per = df.groupby(["mkey", "instance"]).agg(w=("avg_wait_h", "mean"), r=("ratio_saf", "mean"),
+                                                ro=("ratio_safon", "mean"), rb=("ratio_best", "mean"),
+                                                runs=("avg_wait_h", "size"), rt=("runtime_s", "mean")).reset_index()
+    real = per.mkey != "BEST-RULE"
+    per.loc[real, "rank"] = per[real].groupby("instance")["w"].rank(method="average")
+    rows = []
+    for m in viz.ORDER:
+        s = per[per.mkey == m]
+        if s.empty:
+            continue
+        rows.append({"key": m, "Phương pháp": viz.LABEL[m], "Chờ TB (phút)": 60 * s.w.mean(),
+                     "Chờ / SAF+BF": s.r.mean(), "Chờ / SAF online": s.ro.mean(), "Chờ / luật tốt nhất": s.rb.mean(),
+                     "Thắng luật tốt nhất (/5)": int((s.set_index("instance").w
+                                                      < per[per.mkey == "BEST-RULE"].set_index("instance").w
+                                                      - 1e-12).sum()),
+                     "Hạng TB": s["rank"].mean(), "Số lần chạy": int(s.runs.sum()), "Runtime TB (s)": s.rt.mean()})
+    t = pd.DataFrame(rows)
+    t.to_csv(TAB / "T12_validation_selection.csv", index=False)
+    cand = t[t.key != "BEST-RULE"]
+    chosen = cand.sort_values("Chờ / SAF online").iloc[0]
+    print(t.drop(columns=["key"]).round(3).to_string())
+    print("Phương pháp được chọn trên tập tune:", chosen["Phương pháp"])
+    SUMMARY["validation"] = {"chosen": chosen["key"], "table": json.loads(t.to_json(orient="records"))}
+
+
+# ----------------------------------------------------------------------------------------
 # 2) Kết quả chính
 # ----------------------------------------------------------------------------------------
 def load_main() -> pd.DataFrame:
@@ -946,6 +984,7 @@ def main():
     FIG.mkdir(parents=True, exist_ok=True)
     fig_pipeline()
     data_overview()
+    validation_selection()
     main_df, _ = main_results()
     interpret_solution()
     scalability()

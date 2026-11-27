@@ -1,4 +1,4 @@
-﻿# Chạy lại TOÀN BỘ pipeline (Windows PowerShell). Tổng thời gian ~1 giờ trên CPU 6 lõi.
+﻿# Chạy lại TOÀN BỘ pipeline (Windows PowerShell). Tổng thời gian ~1.5 giờ trên CPU 6 lõi.
 # Yêu cầu: đã tạo môi trường .venv (xem README.md).
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8  # đọc đúng tiếng Việt mà Python in ra (-X utf8)
@@ -16,6 +16,7 @@ function Save-Log([string]$Path) {
 & $py @flags scripts\00_download_data.py
 & $py @flags scripts\01_prepare_data.py      | Save-Log results\logs\01_prepare_data.log
 & $py @flags scripts\02_tune.py              | Save-Log results\logs\02_tune.log
+& $py @flags scripts\02b_select_on_tune.py   | Save-Log results\logs\02b_select_on_tune.log
 & $py @flags scripts\03_main.py meta         | Save-Log results\logs\03_main_meta.log
 & $py @flags scripts\03_main.py cpsat        | Save-Log results\logs\03_main_cpsat.log
 & $py @flags scripts\03b_online_baselines.py | Save-Log results\logs\03b_online_baselines.log

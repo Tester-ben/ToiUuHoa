@@ -1,0 +1,14 @@
+Chọn phương pháp trên tập tune: 5 cửa sổ, 110 lần chạy
+key
+SA              0.3720
+GA              0.3852
+RS              0.6044
+SAF-online      0.6575
+SJF-online      0.6578
+FIFO-online     0.7376
+CPSAT-eqtime    0.8999
+SAF             1.1879
+FIFO            1.2157
+SJF             1.6497
+FIFO-strict     2.7641
+Xong.

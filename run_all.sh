@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Chạy lại TOÀN BỘ pipeline trên Linux/macOS (tương đương run_all.ps1). ~1 giờ trên CPU 6 lõi.
+# Chạy lại TOÀN BỘ pipeline trên Linux/macOS (tương đương run_all.ps1). ~1.5 giờ trên CPU 6 lõi.
 # Yêu cầu: đã tạo môi trường .venv (xem README.md, mục 5).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -12,6 +12,7 @@ run() {  # run <log> <script> [args...]  – hiện log ra màn hình và lưu U
 "$PY" -I -X utf8 scripts/00_download_data.py
 run 01_prepare_data.log      scripts/01_prepare_data.py
 run 02_tune.log              scripts/02_tune.py
+run 02b_select_on_tune.log   scripts/02b_select_on_tune.py
 run 03_main_meta.log         scripts/03_main.py meta
 run 03_main_cpsat.log        scripts/03_main.py cpsat
 run 03b_online_baselines.log scripts/03b_online_baselines.py
