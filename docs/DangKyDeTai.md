@@ -16,7 +16,7 @@ cho phần trade-off).
 | Metric | Chờ trung bình (phút), tỉ lệ so với baseline, chờ lớn nhất, runtime, độ ổn định qua seed (CV), khả thi |
 | Budget / điều kiện dừng | 20,000 lần đánh giá hàm mục tiêu cho mọi metaheuristic; ≥ 10 seed (20 seed ở tập test); CP-SAT 60 s × 8 luồng và "cùng thời gian" |
 | Sản phẩm dự kiến tuần 5 | Repo public + README + báo cáo 8–12 trang + 5–8 slide + demo Streamlit + release v1.0 |
-| GitHub repository dự kiến | `gpu-job-scheduling-optimization` (public); README theo khung Problem → Formulation → Method → Results → How to run → Limitations; dữ liệu được phép công khai |
+| GitHub repository | https://github.com/Tester-ben/Toi_Uu_Hoa (public); README theo khung Problem → Formulation → Method → Results → How to run → Limitations; dữ liệu được phép công khai |
 
 **Phạm vi (xanh – vàng – đỏ):** một bài toán, một dataset, một baseline mạnh + một phương pháp chính (SA), ngân sách
 cố định, chạy trong vài phút đến vài giờ → **xanh**. Cửa sổ chính n = 100 job lớn hơn mức gợi ý 10–40 job của hướng G vì

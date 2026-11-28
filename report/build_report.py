@@ -259,6 +259,7 @@ cover = {
                        "trên dữ liệu thật Alibaba PAI GPU Cluster Trace 2020"],
     "students": [{"name": PROJ["student"]["name"], "mssv": PROJ["student"]["mssv"]}],
     "lhp": PROJ["lhp"],
+    "github": GH,
     "gvhd": PROJ["gvhd"].upper(),
     "place_date": "THÀNH PHỐ HỒ CHÍ MINH – NĂM 2026",
     "sign_date": "Thứ năm, ngày 26 tháng 11 năm 2026",  # ngày ký ở trang Lời cảm ơn – sửa theo ngày nộp
@@ -314,7 +315,7 @@ D.p(f"Baseline gồm 7 luật điều phối (kể cả luật online chỉ xế
     "trước job đến trong cửa sổ), mức giảm này là cận trên của lợi ích khi chạy online; khi dự báo thời lượng sai nhiều "
     "(σ = 1) thì luật SAF online lại tốt hơn. **Quyết định:** dùng SA tái tối ưu hàng đợi định kỳ khi cụm nghẽn và có dự "
     "báo thời lượng đủ tốt; ngược lại dùng SAF online.")
-D.p(f"**Mã nguồn, dữ liệu xử lý và log:** {GH} (phiên bản nộp: tag {TAG}).", noindent=True)
+D.p(f"**Mã nguồn, dữ liệu xử lý và log (GitHub):** <{GH}> (phiên bản nộp: tag {TAG}).", noindent=True)
 D.p("**Từ khóa:** lập lịch cụm GPU, tối ưu tổ hợp, Serial SGS, simulated annealing, giải thuật di truyền, CP-SAT, "
     "ε-constraint, Alibaba PAI trace.", noindent=True)
 
@@ -686,13 +687,13 @@ D.table(["Kịch bản vận hành", "Khuyến nghị", "Bằng chứng"], [
 ], "Quyết định theo kịch bản", widths=[3.6, 3.0, 4.4], font_size=19, left_cols=[1, 2])
 D.p("Hướng tiếp theo: chạy SA online theo cửa sổ trượt và so trực tiếp với luật online; kết hợp mô hình dự báo thời "
     "lượng [21]; thêm ràng buộc đặt job lên máy. Toàn bộ mã nguồn, dữ liệu đã xử lý, log và cách chạy lại ở "
-    f"{GH} (tag {TAG}).")
+    f"<{GH}> (tag {TAG}).")
 
 # ------------------------------------ PHỤ LỤC ------------------------------------
 D.h1_plain("PHỤ LỤC")
 D.ch, D.nfig, D.ntab, D.neq = "PL", 0, 0, 0
 D.h2("Phụ lục A. Kho mã GitHub, phiên bản nộp và cách chạy lại")
-D.p(f"**Repository (public):** {GH}  ·  **Phiên bản nộp:** tag/release {TAG}.", noindent=True)
+D.p(f"**Repository (public):** <{GH}>  ·  **Phiên bản nộp:** tag/release {TAG}.", noindent=True)
 lab = D.table(["Thư mục / file", "Nội dung"], [
     ["README.md", "Bài toán, formulation, phương pháp, kết quả chính, cách chạy, hạn chế, công cụ hỗ trợ"],
     ["src/gpusched/", "Lõi: Serial SGS và lập lịch online (Numba), RS/GA/SA, CP-SAT, chạy thực nghiệm, kiểm tra ràng buộc"],

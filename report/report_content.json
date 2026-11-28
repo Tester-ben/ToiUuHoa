@@ -25,6 +25,7 @@
    }
   ],
   "lhp": "261_71ITAI51403_0102",
+  "github": "https://github.com/Tester-ben/Toi_Uu_Hoa",
   "gvhd": "NGUYỄN THỊ DIỄM ANH",
   "place_date": "THÀNH PHỐ HỒ CHÍ MINH – NĂM 2026",
   "sign_date": "Thứ năm, ngày 26 tháng 11 năm 2026"
@@ -166,7 +167,7 @@
   },
   {
    "type": "p",
-   "text": "**Mã nguồn, dữ liệu xử lý và log:** https://github.com/Tester-ben/gpu-job-scheduling-optimization (phiên bản nộp: tag v1.0).",
+   "text": "**Mã nguồn, dữ liệu xử lý và log (GitHub):** <https://github.com/Tester-ben/Toi_Uu_Hoa> (phiên bản nộp: tag v1.0).",
    "noindent": true
   },
   {
@@ -929,7 +930,7 @@
   },
   {
    "type": "p",
-   "text": "Hướng tiếp theo: chạy SA online theo cửa sổ trượt và so trực tiếp với luật online; kết hợp mô hình dự báo thời lượng [21]; thêm ràng buộc đặt job lên máy. Toàn bộ mã nguồn, dữ liệu đã xử lý, log và cách chạy lại ở https://github.com/Tester-ben/gpu-job-scheduling-optimization (tag v1.0).",
+   "text": "Hướng tiếp theo: chạy SA online theo cửa sổ trượt và so trực tiếp với luật online; kết hợp mô hình dự báo thời lượng [21]; thêm ràng buộc đặt job lên máy. Toàn bộ mã nguồn, dữ liệu đã xử lý, log và cách chạy lại ở <https://github.com/Tester-ben/Toi_Uu_Hoa> (tag v1.0).",
    "noindent": false
   },
   {
@@ -943,7 +944,7 @@
   },
   {
    "type": "p",
-   "text": "**Repository (public):** https://github.com/Tester-ben/gpu-job-scheduling-optimization  ·  **Phiên bản nộp:** tag/release v1.0.",
+   "text": "**Repository (public):** <https://github.com/Tester-ben/Toi_Uu_Hoa>  ·  **Phiên bản nộp:** tag/release v1.0.",
    "noindent": true
   },
   {

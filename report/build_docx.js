@@ -7,6 +7,7 @@ const {
   WidthType, ShadingType, BorderStyle, ImageRun, Footer, Header, PageNumber, TableOfContents,
   LevelFormat, TabStopType, VerticalAlign, NumberFormat, PageBreak,
   HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType, UnderlineType, StyleLevel, LineRuleType,
+  ExternalHyperlink,
 } = require("docx");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -20,15 +21,19 @@ const MARGIN = { top: 1134, bottom: 1134, left: 1701, right: 1134 }; // 2cm, 2cm
 const TEXT_W = PAGE_W - MARGIN.left - MARGIN.right; // 9071 DXA ~ 16 cm
 const BLUE = "1F3864";
 
-// ---- inline markup: **đậm**, *nghiêng*, _{chỉ số dưới}, ^{chỉ số trên}, `mã`
+// ---- inline markup: **đậm**, *nghiêng*, _{chỉ số dưới}, ^{chỉ số trên}, `mã`, <https://link bấm được>
+const LINK = { color: "0563C1", underline: { type: UnderlineType.SINGLE } };
 function runs(text, base = {}) {
   const out = [];
-  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|_\{[^}]+\}|\^\{[^}]+\}|`[^`]+`)/g;
+  const re = /(<https?:\/\/[^>\s]+>|\*\*[^*]+\*\*|\*[^*]+\*|_\{[^}]+\}|\^\{[^}]+\}|`[^`]+`)/g;
   let last = 0, m;
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) out.push(new TextRun({ text: text.slice(last, m.index), font: FONT, size: SZ, ...base }));
     const tok = m[0];
-    if (tok.startsWith("**")) out.push(new TextRun({ text: tok.slice(2, -2), bold: true, font: FONT, size: SZ, ...base }));
+    if (tok.startsWith("<")) {
+      const url = tok.slice(1, -1);
+      out.push(new ExternalHyperlink({ link: url, children: [new TextRun({ text: url, font: FONT, size: SZ, ...base, ...LINK })] }));
+    } else if (tok.startsWith("**")) out.push(new TextRun({ text: tok.slice(2, -2), bold: true, font: FONT, size: SZ, ...base }));
     else if (tok.startsWith("_{")) out.push(new TextRun({ text: tok.slice(2, -1), subScript: true, font: FONT, size: SZ, ...base }));
     else if (tok.startsWith("^{")) out.push(new TextRun({ text: tok.slice(2, -1), superScript: true, font: FONT, size: SZ, ...base }));
     else if (tok.startsWith("`")) out.push(new TextRun({ text: tok.slice(1, -1), font: "Consolas", size: SZ - 4, ...base }));
@@ -259,6 +264,7 @@ function coverRows(c) {
     y += 16.1;
   });
   rows.push({ y: y + 16.1, text: `LHP: ${c.lhp}`, size: 14 });
+  if (c.github) rows.push({ y: y + 16.1 + 30, text: "GitHub: ", link: c.github, size: 13 });
   const gv = Math.max(627.3, y + 64.4);
   rows.push({ y: gv, text: `GVHD: ${c.gvhd}`, size: 14 }, { y: Math.max(692.1, gv + 64.8), text: c.place_date, size: 12 });
   return rows;
@@ -279,6 +285,8 @@ function cover(c) {
         ...(k === 0 ? [pageImage(FRAME, 1), pageImage(LOGO, 2)] : []),
         new TextRun({ text: r.text, font: FONT, size: Math.round(r.size * 2), bold: r.bold !== false, italics: r.italics,
           color: r.color, underline: r.underline ? { type: UnderlineType.SINGLE } : undefined }),
+        ...(r.link ? [new ExternalHyperlink({ link: r.link, children: [new TextRun({ text: r.link, font: FONT,
+          size: Math.round(r.size * 2), bold: true, ...LINK })] })] : []),
       ],
     });
   });
